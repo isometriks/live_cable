@@ -1,0 +1,6 @@
+<div>
+  <span data-testid="tick"><%= tick %></span>
+  <% %w[a].each do |name| %>
+    <em data-tick="<%= tick %>"><%= live('reply_child_blocks', id: name) %></em>
+  <% end %>
+</div>

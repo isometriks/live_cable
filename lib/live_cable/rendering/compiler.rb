@@ -1,21 +1,192 @@
 # frozen_string_literal: true
 
+require 'prism'
+
 module LiveCable
   module Rendering
+    # Splits a .live.erb template into parts: one per top-level text, Ruby tag
+    # or control block. A control block that branches or loops compiles to a
+    # node (see Tree and TreeBuilder), so a change inside it sends only the
+    # values that changed; any other block renders to one HTML string.
+    #
+    # The structure is recorded by tagging tokens rather than by emitting new
+    # ones, so the whitespace Herb produces is the same either way.
     class Compiler < ::Herb::Engine::Compiler
+      Structure = TreeBuilder::Structure
+
+      # Block helpers whose body runs once per element, so the body can be
+      # split into a row of values like a for or while loop. Any other block
+      # (content_for, cache, capture, a form builder...) may capture or discard
+      # what its body writes, so it is rendered to HTML as one value instead.
+      ITERATION_METHODS = %i[
+        each each_with_index each_with_object each_slice each_cons each_pair each_key each_value each_entry
+        reverse_each find_each times upto downto step
+      ].to_set.freeze
+
+      # What a row key's Ruby may consist of, so that reading it before the row
+      # renders cannot change what the row renders: the loop's own variables,
+      # literals, and calls made on them (todo.id, todo[:id], dom_id(todo)).
+      KEY_NODES = [
+        Prism::ProgramNode, Prism::StatementsNode, Prism::ArgumentsNode, Prism::ParenthesesNode,
+        Prism::StringNode, Prism::InterpolatedStringNode, Prism::EmbeddedStatementsNode, Prism::SymbolNode,
+        Prism::IntegerNode, Prism::LocalVariableReadNode, Prism::CallNode
+      ].freeze
+      RECEIVERLESS_KEY_CALLS = %i[dom_id].freeze
+
+      KEY_ATTRIBUTES = %w[live-key id].freeze
+      OPAQUE_MARKERS = %i[opaque_open opaque_close].freeze
+
+      # @param engine [LiveCable::Rendering::Renderer]
+      # @param options [Hash] Herb's compiler options
+      # @param structured [Boolean] Whether top-level control blocks compile
+      #   to nodes rather than HTML strings; specs turn it off to check both render the same HTML
+      def initialize(engine, options = {}, structured: true)
+        super(engine, options)
+
+        @structured = structured
+        @opaque_depth = 0
+        @next_tag = nil
+        @scope_count = 0
+        @in_subsequent = false
+        @output_seen = false
+        @built_tree = nil
+      end
+
       # Sentinel tokens carry a "\n" value so herb's whitespace helpers
       # (at_line_start?, preceding_token_ends_with_newline?) treat them like
       # a line boundary instead of crashing on a nil value.
-      def visit_erb_control_node(node)
+      #
+      # @param node [Herb::AST::Node] An ERB control node
+      # @yield Visits the node's body, inside its tags
+      # @return [void]
+      def visit_erb_control_node(node, &block)
+        tag = next_tag
+        self.next_tag = nil
+
         @tokens << [:block_start, "\n"]
-        super
+        super do
+          tag_code_token(tag) if tag && node.content
+          block&.call
+        end
         @tokens << [:block_end, "\n"]
       end
 
       def visit_erb_block_node(node)
-        @tokens << [:block_start, "\n"]
-        super
-        @tokens << [:block_end, "\n"]
+        if !structuring?
+          wrap_block { super }
+        elsif iteration?(node)
+          wrap_block do
+            visit_loop(node) { visit_all(node.body) }
+          end
+        else
+          wrap_block(:opaque) do
+            opaque { super }
+          end
+        end
+      end
+
+      # @param node [Herb::AST::ERBIfNode]
+      # @return [void]
+      def visit_erb_if_node(node)
+        return super unless structuring?
+
+        if in_subsequent
+          self.in_subsequent = false
+          branch(node) do
+            visit_all(node.statements)
+            visit_subsequent(node.subsequent)
+          end
+        else
+          conditional(node) do
+            visit_all(node.statements)
+            visit_subsequent(node.subsequent)
+          end
+        end
+      end
+
+      # @param node [Herb::AST::ERBElseNode]
+      # @return [void]
+      def visit_erb_else_node(node)
+        return super unless structuring?
+
+        branch(node) { visit_all(node.statements) }
+      end
+
+      # @param node [Herb::AST::ERBUnlessNode]
+      # @return [void]
+      def visit_erb_unless_node(node)
+        return super unless structuring?
+
+        conditional(node) do
+          visit_all(node.statements)
+          visit(node.else_clause)
+        end
+      end
+
+      # @param node [Herb::AST::ERBCaseNode]
+      # @return [void]
+      def visit_erb_case_node(node)
+        return super unless structuring?
+
+        case_conditional(node)
+      end
+
+      # @param node [Herb::AST::ERBCaseMatchNode]
+      # @return [void]
+      def visit_erb_case_match_node(node)
+        return super unless structuring?
+
+        case_conditional(node)
+      end
+
+      # @param node [Herb::AST::ERBWhenNode]
+      # @return [void]
+      def visit_erb_when_node(node)
+        return super unless structuring?
+
+        branch(node) { visit_all(node.statements) }
+      end
+
+      # @param node [Herb::AST::ERBInNode]
+      # @return [void]
+      def visit_erb_in_node(node)
+        return super unless structuring?
+
+        branch(node) { visit_all(node.statements) }
+      end
+
+      # @param node [Herb::AST::ERBForNode]
+      # @return [void]
+      def visit_erb_for_node(node)
+        return super unless structuring?
+
+        visit_loop(node) { visit_all(node.statements) }
+      end
+
+      # @param node [Herb::AST::ERBWhileNode]
+      # @return [void]
+      def visit_erb_while_node(node)
+        return super unless structuring?
+
+        visit_loop(node) { visit_all(node.statements) }
+      end
+
+      # @param node [Herb::AST::ERBUntilNode]
+      # @return [void]
+      def visit_erb_until_node(node)
+        return super unless structuring?
+
+        visit_loop(node) { visit_all(node.statements) }
+      end
+
+      # @param node [Herb::AST::ERBBeginNode]
+      # @return [void]
+      def visit_erb_begin_node(node)
+        return super unless structuring?
+
+        start = tokens.length
+        opaque { super }
+        mark_opaque(start)
       end
 
       def generate_output
@@ -23,39 +194,49 @@ module LiveCable
 
         tokens.map do |type, value, context|
           if type == :block
-            value.map { |token| generate_for_token(*token) }
+            generate_block(value)
+            self.output_seen = true
           else
             generate_for_token(type, value, context)
+            self.output_seen ||= type != :code && (type != :text || value.match?(/\S/))
+            engine.send(:finish_method, type)
           end
-
-          @engine.send(:finish_method, type)
         end
       end
 
-      def generate_for_token(type, value, _context = nil, _escaped = nil)
+      # @param type [Symbol] The token's type
+      # @param value [String] The token's text or code
+      # @param _context [Symbol, LiveCable::Rendering::TreeBuilder::Structure, nil]
+      # @param _escaped [Boolean, nil]
+      # @param target [LiveCable::Rendering::Renderer] The engine to emit into
+      # @return [void]
+      def generate_for_token(type, value, _context = nil, _escaped = nil, target: engine)
         case type
         when :text
-          @engine.send(:add_text, value)
+          target.send(:add_text, value)
         when :code, :expr_block_end
           # Escaping is delegated to Rails' output buffer, so the closing
           # `end` of an output block (:expr_block_end) is emitted as plain
           # code rather than herb's paren-balancing add_expression_block_end.
-          @engine.send(:add_code, value)
+          target.send(:add_code, value)
         when :expr
           indicator = @escape ? '==' : '='
-          @engine.send(:add_expression, indicator, value)
+          target.send(:add_expression, indicator, value)
         when :expr_escaped
           indicator = @escape ? '=' : '=='
-          @engine.send(:add_expression, indicator, value)
+          target.send(:add_expression, indicator, value)
         when :expr_block
           indicator = @escape ? '==' : '='
-          @engine.send(:add_expression_block, indicator, value)
+          target.send(:add_expression_block, indicator, value)
         when :expr_block_escaped
           indicator = @escape ? '=' : '=='
-          @engine.send(:add_expression_block, indicator, value)
+          target.send(:add_expression_block, indicator, value)
         end
       end
 
+      # Groups everything between a top-level block's sentinels into one
+      # [:block, tokens] entry. Inside a block, the sentinels around an opaque
+      # construct are kept as markers for the tree builder.
       def optimize_tokens(unoptimized_tokens)
         tokens = super
         optimized_tokens = []
@@ -64,9 +245,11 @@ module LiveCable
 
         tokens.each do |token|
           if token[0] == :block_start
+            current_block << [:opaque_open] if token[2] == :opaque && block_count.positive?
             block_count += 1
           elsif token[0] == :block_end
             block_count -= 1
+            current_block << [:opaque_close] if token[2] == :opaque && block_count.positive?
 
             if block_count.zero?
               optimized_tokens << [:block, current_block]
@@ -80,6 +263,361 @@ module LiveCable
         end
 
         optimized_tokens
+      end
+
+      private
+
+      # @return [LiveCable::Rendering::Renderer]
+      attr_reader :engine
+
+      # @return [Boolean] Herb's escape option
+      attr_reader :escape
+
+      # @return [Boolean]
+      attr_reader :structured
+
+      # @return [Integer] How many opaque constructs enclose the node being visited
+      attr_accessor :opaque_depth
+
+      # @return [LiveCable::Rendering::TreeBuilder::Structure, nil] The tag for
+      #   the code token the next control node emits
+      attr_accessor :next_tag
+
+      # @return [Integer] The scope ids handed out so far
+      attr_accessor :scope_count
+
+      # @return [Boolean] Whether the next if node is an elsif
+      attr_accessor :in_subsequent
+
+      # @return [Boolean] Whether a part with output came before
+      attr_accessor :output_seen
+
+      # @return [Array(String, Hash{Integer=>Array<String>}), nil] The tree
+      #   the last structured block built
+      attr_accessor :built_tree
+
+      # @return [Boolean]
+      def structuring?
+        structured && opaque_depth.zero?
+      end
+
+      # Emits a top-level block as a node when it opens with a branch or a
+      # loop the tree can hold, and as one HTML part otherwise.
+      #
+      # A block that comes before any output may hold the component's root
+      # element, which gets the root attributes inserted into its markup, so
+      # it stays HTML.
+      #
+      # @param block_tokens [Array<Array>]
+      # @return [void]
+      def generate_block(block_tokens)
+        if output_seen && structured_block?(block_tokens) && tree_built?(block_tokens)
+          return generate_tree(block_tokens)
+        end
+
+        emit_tokens(block_tokens.reject { |token| OPAQUE_MARKERS.include?(token[0]) }, engine)
+        engine.send(:finish_method, :block)
+      end
+
+      # @param block_tokens [Array<Array>]
+      # @return [Boolean]
+      def tree_built?(block_tokens)
+        self.built_tree = build_tree(block_tokens)
+        true
+      rescue TreeBuilder::Unsupported
+        false
+      end
+
+      # @param _block_tokens [Array<Array>]
+      # @return [void]
+      def generate_tree(_block_tokens)
+        code, statics = built_tree
+        engine.send(:add_tree, code, statics)
+        engine.send(:finish_method, :tree)
+      end
+
+      # @param block_tokens [Array<Array>]
+      # @return [Array(String, Hash{Integer=>Array<String>})] The code and the statics
+      # @raise [LiveCable::Rendering::TreeBuilder::Unsupported]
+      def build_tree(block_tokens)
+        TreeBuilder.new(
+          block_tokens,
+          raw_expression: ->(type) { raw_expression?(type) },
+          opaque_code: lambda { |opaque_tokens|
+            engine.send(:buffer_code_for) { |target| emit_tokens(opaque_tokens, target) }
+          }
+        ).build
+      end
+
+      # @param block_tokens [Array<Array>]
+      # @return [Boolean]
+      def structured_block?(block_tokens)
+        first = block_tokens.find { |type, value| type != :text || !value.empty? }
+        return false unless first && first[0] == :code && first[2].is_a?(Structure)
+
+        %i[cond_open loop_open].include?(first[2].ops.first.first)
+      end
+
+      # @param token_list [Array<Array>]
+      # @param target [LiveCable::Rendering::Renderer]
+      # @return [void]
+      def emit_tokens(token_list, target)
+        token_list.each do |type, value, context, escaped|
+          generate_for_token(type, value, context, escaped, target:)
+        end
+      end
+
+      # Mirrors Renderer#add_rails_expression: an expression goes through the
+      # buffer unescaped when its indicator is == or escaping is on.
+      #
+      # @param type [Symbol] :expr or :expr_escaped
+      # @return [Boolean]
+      def raw_expression?(type)
+        indicator = if type == :expr
+                      escape ? '==' : '='
+                    else
+                      escape ? '=' : '=='
+                    end
+
+        indicator == '==' || escape
+      end
+
+      # @param node [Herb::AST::ERBIfNode, Herb::AST::ERBUnlessNode]
+      # @yield Visits the branches
+      # @return [void]
+      def conditional(node)
+        self.next_tag = Structure.new([[:cond_open], [:branch, next_scope_id]])
+        visit_erb_control_node(node) do
+          yield
+          close_with(node.end_node, :cond_close)
+        end
+      end
+
+      # @param node [Herb::AST::ERBCaseNode, Herb::AST::ERBCaseMatchNode]
+      # @return [void]
+      def case_conditional(node)
+        self.next_tag = Structure.new([[:cond_open]])
+        visit_erb_control_node(node) do
+          visit_all(node.conditions)
+          visit(node.else_clause)
+          close_with(node.end_node, :cond_close)
+        end
+      end
+
+      # @param node [Herb::AST::Node] The node that opens the branch
+      # @yield Visits the branch's body
+      # @return [void]
+      def branch(node, &)
+        self.next_tag = Structure.new([[:branch, next_scope_id]])
+        visit_erb_control_node(node, &)
+      end
+
+      # @param node [Herb::AST::ERBIfNode, Herb::AST::ERBElseNode, nil]
+      # @return [void]
+      def visit_subsequent(node)
+        return unless node
+
+        self.in_subsequent = node.is_a?(Herb::AST::ERBIfNode)
+        visit(node)
+      end
+
+      # @param node [Herb::AST::ERBBlockNode, Herb::AST::ERBForNode, Herb::AST::ERBWhileNode, Herb::AST::ERBUntilNode]
+      # @yield Visits the loop's body
+      # @return [void]
+      def visit_loop(node)
+        body = node.respond_to?(:body) ? node.body : node.statements
+        self.next_tag = Structure.new([[:loop_open, next_scope_id, key_code_for(body, loop_variables(node))]])
+
+        visit_erb_control_node(node) do
+          yield
+          close_with(node.end_node, :loop_close)
+        end
+      end
+
+      # @param end_node [Herb::AST::ERBEndNode, nil]
+      # @param op [Symbol] :cond_close or :loop_close
+      # @return [void]
+      def close_with(end_node, op)
+        return unless end_node
+
+        self.next_tag = Structure.new([[op]])
+        visit(end_node)
+      end
+
+      # The extra sentinel pair every block gets, as it always has. An opaque
+      # block's pair is marked so the tree builder can capture it.
+      #
+      # @param marker [Symbol, nil] :opaque or nil
+      # @yield Visits the block
+      # @return [void]
+      def wrap_block(marker = nil)
+        tokens << [:block_start, "\n", marker]
+        yield
+        tokens << [:block_end, "\n", marker]
+      end
+
+      # @yield Visits the opaque construct
+      # @return [void]
+      def opaque
+        self.opaque_depth += 1
+        yield
+      ensure
+        self.opaque_depth -= 1
+      end
+
+      # @param start [Integer] The token index the construct starts at
+      # @return [void]
+      def mark_opaque(start)
+        opening = (start...tokens.length).find { |index| tokens[index][0] == :block_start }
+        closing = (start...tokens.length).reverse_each.find { |index| tokens[index][0] == :block_end }
+        return unless opening && closing
+
+        tokens[opening] = [:block_start, "\n", :opaque]
+        tokens[closing] = [:block_end, "\n", :opaque]
+      end
+
+      # @param tag [LiveCable::Rendering::TreeBuilder::Structure]
+      # @return [void]
+      def tag_code_token(tag)
+        token = tokens.last
+        return unless token && token[0] == :code
+
+        tokens[-1] = [:code, token[1], tag]
+      end
+
+      # @param node [Herb::AST::ERBBlockNode]
+      # @return [Boolean]
+      def iteration?(node)
+        return false if node.tag_opening.value.include?('=')
+        return false if node.rescue_clause || node.else_clause || node.ensure_clause
+
+        call = block_call(node.content.value.strip)
+        !call.nil? && ITERATION_METHODS.include?(call.name)
+      end
+
+      # The call that owns the block a block tag opens, parsed with the block
+      # closed, or nil.
+      #
+      # @param code [String] The block tag's Ruby
+      # @return [Prism::CallNode, nil]
+      def block_call(code)
+        ["\nend", "\n}"].each do |closer|
+          result = Prism.parse("#{code}#{closer}")
+          next unless result.success?
+
+          statement = result.value.statements.body.first
+          return statement if statement.is_a?(Prism::CallNode) && statement.block.is_a?(Prism::BlockNode)
+        end
+
+        nil
+      end
+
+      # The variables a loop binds for each row: a block's parameters or a
+      # for loop's index. A while or until loop binds none.
+      #
+      # @param node [Herb::AST::ERBBlockNode, Herb::AST::ERBForNode, Herb::AST::ERBWhileNode, Herb::AST::ERBUntilNode]
+      # @return [Array<Symbol>]
+      def loop_variables(node)
+        code = node.content&.value.to_s.strip
+
+        case node
+        when Herb::AST::ERBBlockNode
+          block_call(code)&.block&.locals || []
+        when Herb::AST::ERBForNode
+          result = Prism.parse("#{code}\nend")
+          result.success? ? result.value.locals : []
+        else
+          []
+        end
+      end
+
+      # @return [Integer]
+      def next_scope_id
+        id = scope_count
+        self.scope_count += 1
+        id
+      end
+
+      # The key of a loop's rows: the live-key or id of the one element its
+      # body renders, when that attribute has Ruby in it. Nothing else may sit
+      # in the body, because the key is read before the body runs.
+      #
+      # @param body [Array<Herb::AST::Node>, nil] The loop's body
+      # @param variables [Array<Symbol>] The loop's variables
+      # @return [String, nil] Ruby that computes a row's key
+      def key_code_for(body, variables)
+        return if variables.empty?
+
+        significant = Array(body).reject do |child|
+          child.is_a?(Herb::AST::WhitespaceNode) ||
+            (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
+            !child.class.name.start_with?('Herb::AST::HTML', 'Herb::AST::ERB')
+        end
+
+        element = significant.first
+        return unless significant.one? && element.is_a?(Herb::AST::HTMLElementNode)
+
+        attribute = element.open_tag.children.grep(Herb::AST::HTMLAttributeNode).find do |candidate|
+          KEY_ATTRIBUTES.include?(attribute_name(candidate))
+        end
+
+        attribute && attribute_value_code(attribute, variables)
+      end
+
+      # @param attribute [Herb::AST::HTMLAttributeNode]
+      # @return [String]
+      def attribute_name(attribute)
+        attribute.name.children.map { |child| child.respond_to?(:content) ? child.content : '' }.join.downcase
+      end
+
+      # @param attribute [Herb::AST::HTMLAttributeNode]
+      # @param variables [Array<Symbol>] The loop's variables
+      # @return [String, nil]
+      def attribute_value_code(attribute, variables)
+        return unless attribute.value
+
+        parts = attribute.value.children.map do |child|
+          case child
+          when Herb::AST::LiteralNode
+            child.content.inspect
+          when Herb::AST::ERBContentNode
+            code = child.content.value.strip
+            return nil unless child.tag_opening.value.start_with?('<%=') && pure_read?(code, variables)
+
+            "(#{code}\n).to_s"
+          else
+            return nil
+          end
+        end
+
+        return unless parts.any? { |part| part.end_with?('.to_s') }
+
+        "[#{parts.join(', ')}].join"
+      end
+
+      # @param code [String]
+      # @param variables [Array<Symbol>] The loop's variables
+      # @return [Boolean]
+      def pure_read?(code, variables)
+        result = Prism.parse(code)
+        result.success? && pure_node?(result.value, variables)
+      end
+
+      # @param node [Prism::Node]
+      # @param variables [Array<Symbol>] The loop's variables
+      # @return [Boolean]
+      def pure_node?(node, variables)
+        return false unless KEY_NODES.any? { |type| node.is_a?(type) }
+        return variables.include?(node.name) if node.is_a?(Prism::LocalVariableReadNode)
+
+        if node.is_a?(Prism::CallNode)
+          return false if node.block
+          return variables.include?(node.name) if node.variable_call?
+          return false if node.receiver.nil? && !RECEIVERLESS_KEY_CALLS.include?(node.name)
+          return false if node.name.end_with?('=', '!')
+        end
+
+        node.compact_child_nodes.all? { |child| pure_node?(child, variables) }
       end
     end
   end

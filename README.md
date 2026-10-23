@@ -318,7 +318,7 @@ For better performance, you should use `.html.live.erb` templates instead of `.h
 - On subsequent renders, only the changed dynamic parts are sent to the client
 - This can significantly reduce bandwidth and improve performance for frequently updating components
 
-**Performance tip:** Use CSS classes instead of wrapping large blocks in control statements. Wrapping content in `<% if condition %>` creates a single large chunk that must be entirely replaced. Instead, use `<div class="<%= 'hidden' unless condition %>">` to only update the class attribute while keeping the content static.
+**Performance tip:** A control block such as `<% if condition %>` re-runs on the server as a unit whenever anything inside it reads a changed value, though only the values that changed are sent. Toggling a class instead, `<div class="<%= 'hidden' unless condition %>">`, keeps large content in parts of its own that re-run only when what they read changes. See [Partial Rendering](https://livecable.io/guide/partial-rendering).
 
 ##### How Smart Re-rendering Works
 
@@ -383,7 +383,7 @@ When a reactive variable changes (e.g., `self.count = 5`), LiveCable:
    - **Always render** a part that assigns a top-level local a later tag reads, even inside an `if`, so that tag gets the current value
    - **Always render** on initial render (`:all`) or template switches (`:dynamic`)
 
-5. **Returns selective updates**: Only the parts that need updating are rendered and sent to the client as an array:
+5. **Returns selective updates**: Only the parts that need updating are rendered and sent to the client as an array (a control block's part is sent as its values, or a diff of them; see [Partial Rendering](https://livecable.io/guide/partial-rendering)):
    ```ruby
    [nil, nil, "<span>5</span>", nil, "<button>Reset</button>"]
    #  ^    ^   └─ changed      ^    └─ changed
@@ -439,7 +439,7 @@ This intelligent analysis provides significant performance improvements:
 
 - **Reduced bandwidth**: Only changed HTML fragments are sent over WebSocket
 - **Faster rendering**: Server only executes code for parts that changed
-- **No client-side diffing needed**: Client receives exact parts to update
+- **Small updates**: The client receives the parts that changed, and for a control block only the values that changed, or row operations for a keyed loop
 - **Efficient method calls**: Component methods are only called if their dependencies changed
 - **Cache-friendly**: Dependency analysis happens once at compile time, not on every render
 
