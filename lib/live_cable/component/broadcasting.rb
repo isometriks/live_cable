@@ -65,7 +65,7 @@ module LiveCable
           # The frame would go nowhere, so the subscribe that follows owes the client a whole render
           unless live_channel?
             @unsent_render = true
-            forget_sent_parts
+            forget_rendered_tree
             next
           end
 

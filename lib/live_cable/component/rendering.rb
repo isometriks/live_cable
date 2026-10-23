@@ -44,6 +44,7 @@ module LiveCable
 
       def render_in(view_context)
         template_changed = false
+        template = nil
 
         view, render_context = view_context.with_render_context(self) do
           result = view_context.render(template: to_partial_path, locals: locals(view_context))
@@ -77,6 +78,10 @@ module LiveCable
 
           @previous_template_path = current_template_path
 
+          # A full render starts the client's copy of this template afresh
+          tree_tracker.reset(current_template_path) if changes == :all
+          template = result
+
           result.for_component(self, view_context).render_changes(changes)
         end
 
@@ -93,6 +98,20 @@ module LiveCable
         unless (partial = view.is_a?(Array))
           view = [view]
           @plain_html = view[0] if live_connection
+        end
+
+        statics = {}
+
+        if template
+          # The root attributes go into the first part's markup, so a
+          # template that opens with a control block sends that part as HTML.
+          view[0] = render_tree_html(view[0], template) if view[0].is_a?(Hash)
+
+          if live_connection
+            view, statics = tree_tracker.process(to_partial_path, view, template.statics)
+          else
+            view = view.map { |part| part.is_a?(Hash) ? render_tree_html(part, template) : part }
+          end
         end
 
         # If we are rendering the initial page, we only need to add the attributes to most parent element
@@ -130,7 +149,7 @@ module LiveCable
           end
 
           @previous_render_context = render_context
-          result = LiveCable::Rendering::RenderResult.new(live_id, view, to_partial_path)
+          result = LiveCable::Rendering::RenderResult.new(live_id, view, to_partial_path, statics:)
 
           if render_context.root?
             result.child_results = render_context.render_results
@@ -158,10 +177,21 @@ module LiveCable
         previous_render_context&.owned_children || []
       end
 
+      # Forgets what this component and the children rendered inside it were
+      # sent, so their next renders are full ones. For a render that was not
+      # delivered.
+      #
+      # @return [void]
+      def forget_rendered_tree
+        self.static_sent = {}
+        self.tree_tracker = nil
+        rendered_children.each(&:forget_rendered_tree)
+      end
+
       private
 
       # @return [Hash<String, Boolean>]
-      attr_reader :static_sent
+      attr_accessor :static_sent
 
       # @return [String, nil]
       attr_reader :previous_template_path
@@ -181,9 +211,19 @@ module LiveCable
         super
       end
 
-      # The client holds none of what it has rendered since, so the next render sends every part
-      def forget_sent_parts
-        @static_sent = {}
+      # @return [LiveCable::Rendering::TreeTracker]
+      def tree_tracker
+        @tree_tracker ||= LiveCable::Rendering::TreeTracker.new
+      end
+
+      # @return [LiveCable::Rendering::TreeTracker, nil]
+      attr_writer :tree_tracker
+
+      # @param node [Hash{String => Object}] A structured part
+      # @param template [LiveCable::Rendering::Partial]
+      # @return [ActiveSupport::SafeBuffer]
+      def render_tree_html(node, template)
+        LiveCable::Rendering::Tree.render(node, template.statics).html_safe
       end
 
       def insert_root_attributes(html, view_context)
