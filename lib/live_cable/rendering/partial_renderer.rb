@@ -13,7 +13,8 @@ module LiveCable
       # @return [Array<Symbol>]
       def self.shadowed_names
         @shadowed_names ||= begin
-          names = metadata.compact.flat_map { |part| part[:component_method_calls] || [] }.uniq
+          names = metadata.compact.flat_map { |part| part[:component_method_calls] || [] }
+          names = (names + row_method_calls).uniq
           names.select { |name| Object.method_defined?(name) || Object.private_method_defined?(name) } - [:respond_to?]
         end
       end
@@ -121,13 +122,10 @@ module LiveCable
       end
 
       def method_missing(method, ...)
-        if component.respond_to?(method)
-          return call_component(method, ...)
-        end
+        return call_component(method, ...) if component.respond_to?(method)
+        return @view_context.public_send(method, ...) if @view_context.respond_to?(method)
 
-        if @view_context.respond_to?(method)
-          return @view_context.public_send(method, ...)
-        end
+        stream_read_as_list!(...) if method == :stream
 
         super
       end
@@ -137,6 +135,20 @@ module LiveCable
       end
 
       private
+
+      # `stream(:messages).each` in a template, where nothing answers to
+      # `stream`: a stream holds no rows to read.
+      #
+      # @param name [Object] The first argument
+      # @raise [LiveCable::Error] when it's a Symbol
+      # @return [void]
+      def stream_read_as_list!(name = nil, *, **)
+        return unless name.is_a?(Symbol)
+
+        raise LiveCable::Error, "`stream(:#{name})` reads collection stream :#{name} as a list, but a stream " \
+                                "holds no rows. Render it with <%= live_stream_for :#{name} do |row| %>…<% end %> " \
+                                "inside an element with live-stream=\"#{name}\""
+      end
 
       def with_buffer(&)
         @output_buffer = ViewBuffer.new(@view_context)
@@ -190,6 +202,16 @@ module LiveCable
       # @return [String]
       def __lc_capture(&)
         String.new(with_buffer(&))
+      end
+
+      # A collection stream's node (see Streams). Streams can't be declared
+      # yet, so every name is unknown.
+      #
+      # @param name [Symbol]
+      # @param _scope [Integer] The row's scope
+      # @return [Hash]
+      def __lc_stream(name, _scope)
+        raise LiveCable::Error, "#{component.class.name} has no stream :#{name}"
       end
 
       # An inlined live partial (see LivePartials). Its block takes
