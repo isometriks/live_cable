@@ -190,6 +190,18 @@ RSpec.describe 'Changesets consumed by the render that ships them' do
       expect(board.rendered).to have_css('[data-testid="notice"]', exact_text: 'none')
       expect(shared_changeset(board)).to be_empty
     end
+
+    it 'settles a write made after a render outside a cycle when another component subscribes' do
+      board = live_mount('notice_board')
+      board.connection.synchronize do
+        board.component.notice = 'Saved'
+        board.component.broadcast_render
+      end
+
+      live_mount('counter', connection: board.connection)
+
+      expect(shared_changeset(board)).to be_empty
+    end
   end
 
   describe 'marks made at subscribe' do

@@ -64,7 +64,7 @@ RSpec.describe 'One reply per message batch' do
     expect(channel.transmissions).to eq([{ _ack: true, _rendered: true }])
   end
 
-  it 'answers a grandchild whose render rode in a frame its parent never received with its own refresh' do
+  it 'answers a grandchild under a parent that has not subscribed with its own refresh' do
     grand = live_mount('reply_grand_static')
     child = grand.connection.get_component('reply_child/a')
     channel = LiveCable::Testing::TestChannel.new
@@ -78,7 +78,7 @@ RSpec.describe 'One reply per message batch' do
     expect(reply[:_refresh][:p]).to include('1')
   end
 
-  it 'answers a grandchild whose changed block rode in a frame its parent never received with its own refresh' do
+  it 'answers a grandchild whose block changed under a parent that has not subscribed with its own refresh' do
     grand = live_mount('reply_grand_blocks')
     child = grand.connection.get_component('reply_child_blocks/a')
     channel = LiveCable::Testing::TestChannel.new
@@ -89,7 +89,7 @@ RSpec.describe 'One reply per message batch' do
 
     reply = replies(channel.transmissions).sole
     expect(reply).to include(_reply: true)
-    expect(reply[:_refresh][:p]).to include({ 't' => 0, 'd' => %w[a 1] })
+    expect(reply[:_refresh][:p]).to include({ 'd' => { '1' => '1' } })
   end
 
   it 'answers an action that raises with one _error' do

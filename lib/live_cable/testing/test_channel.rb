@@ -22,14 +22,16 @@ module LiveCable
       # @return [ActiveSupport::HashWithIndifferentAccess] The subscribe params
       attr_reader :params
 
-      # @param identifiers [Hash] ActionCable connection identifiers
+      # @param identifiers [Hash] ActionCable connection identifiers, for a new TestCableConnection
       # @param path [String, nil] The path and query of the page the component is on
-      def initialize(identifiers = {}, path: nil)
+      # @param connection [LiveCable::Testing::TestCableConnection, nil] One to
+      #   share with another channel instead
+      def initialize(identifiers = {}, path: nil, connection: nil)
         @params = ActiveSupport::HashWithIndifferentAccess.new(path:)
         @streams = {}
         @transmissions = []
         @refreshes = []
-        @connection = TestCableConnection.new(identifiers)
+        @connection = connection || TestCableConnection.new(identifiers)
       end
 
       # Records a copy, as the wire would, so a value changed in place after
