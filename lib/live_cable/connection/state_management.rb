@@ -16,7 +16,14 @@ module LiveCable
 
       def set(container_name, variable, value)
         dirty(container_name, variable)
+        store(container_name, variable, value)
+      end
 
+      # @param container_name [String] a live id or the shared container's name
+      # @param variable [Symbol]
+      # @param value [Object]
+      # @return [Object] the value
+      def store(container_name, variable, value)
         containers[container_name][variable] = value
       end
 
