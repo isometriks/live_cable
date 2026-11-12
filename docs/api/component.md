@@ -66,7 +66,7 @@ reactive_query :week_total, -> { Entry.where(spent_on: week) } do |relation|
 end
 ```
 
-### `stream(name, initial = nil, dom_id: nil, limit: nil)`
+### `stream(name, initial = nil, dom_id: nil, limit: nil, keep: nil)`
 
 Declare a collection stream: a list whose rows the server doesn't keep. A
 template renders it with `live_stream_for`, as the only content of an element
@@ -81,16 +81,20 @@ whose `live-stream` attribute is the stream's name:
 ```
 
 Change it a row at a time with [`stream_insert`](#stream-insert-name-row-at-end),
-`stream_update` and `stream_delete`, and refill it with `stream_reset`.
+`stream_update` and `stream_delete`, and refill it with `stream_reset`. See
+[Collection Streams](/guide/collection-streams) for the template's rules,
+where a stream can go and what a row can read.
 
 **Parameters:**
 - `name` (Symbol) - Lowercase letters, digits and underscores, starting with a letter or an underscore. A name a reactive variable, a shared variable, a `reactive_query` or a method already has raises `ArgumentError` when the class loads, and so does declaring one of those, or defining a method, with the stream's name afterwards
 - `initial` (Proc, optional) - Returns the rows of a full render: the HTTP prerender, the first render over the socket, the render after `stream_reset`, and a render that shows the stream again after hiding it. A lambda that takes an argument is given the component. Its result is converted with `to_a` and isn't kept, so bound the query yourself. It doesn't track reactive reads: call `stream_reset` when what it reads changes
 - `dom_id:` (Proc, optional) - Returns a row's key, which is also its element's `id`. It runs on the component, where `dom_id` and `dom_class` are available as private methods, unless the component already has its own. Defaults to `dom_id(row, name)`, such as `messages_message_42`, which needs a saved model. A key must be a String with no whitespace
 - `limit:` (Integer, optional) - The most rows the page keeps. An insert at the end trims rows from the start, and an insert at the start trims from the end, so don't combine it with paging the other way
+- `keep:` (Symbol, optional) - With a `limit:`, which rows a full render keeps when the initial lambda returns more: `:last` (the default) or `:first`, for a stream shown newest first. Only the rows kept are rendered
 
-Anything other than a proc or `nil` for `initial` or `dom_id:`, or a limit that
-isn't a positive Integer, raises `ArgumentError` when the class loads. The
+Anything other than a proc or `nil` for `initial` or `dom_id:`, a limit that
+isn't a positive Integer, or a `keep:` other than `:first` or `:last` or
+without a `limit:`, raises `ArgumentError` when the class loads. The
 reader the stream defines (`messages`) raises `LiveCable::Error`, because a
 stream holds no rows to read.
 
@@ -104,7 +108,7 @@ A row renders on its own when its op is sent, so it can't render a live
 component: `live(...)` or `render(component)` reached from a row, through a
 helper for instance, raises `LiveCable::Error`.
 
-Outside production, `config.verify_stream_items` also raises when a template
+Outside production, [`config.verify_stream_items`](/api/configuration#verify-stream-items) also raises when a template
 doesn't render a stream its component declares (compound components aside,
 whose variants may each leave one out), and when a row element that sets its
 own `id` renders something other than the row's key there. Set it in an
