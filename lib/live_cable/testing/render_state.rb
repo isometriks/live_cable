@@ -16,14 +16,17 @@ module LiveCable
     class RenderState
       CHILD_PLACEHOLDER = %r{<LiveCable child-live-id="(?<live_id>[^"]+)"></LiveCable>}
 
-      def initialize(children = Hash.new { |hash, key| hash[key] = RenderState.new(hash) })
+      # @param registry [LiveCable::Testing::RenderStates] the states of the
+      #   other components on the connection, which hold its children's
+      def initialize(registry = RenderStates.new)
         @parts_by_template = {}
         @statics_by_template = Hash.new { |hash, key| hash[key] = {} }
         @last_template = nil
-        @children = children
+        @registry = registry
       end
 
       # @param refresh [Hash] A _refresh payload ({ h:, p:, c: })
+      # @return [void]
       def apply(refresh)
         refresh = refresh.as_json # Normalize symbol/string keys
 
@@ -44,8 +47,16 @@ module LiveCable
         end
 
         (refresh['c'] || {}).each do |live_id, child_refresh|
-          @children[live_id].apply(child_refresh)
+          registry.state(live_id).apply(child_refresh)
         end
+      end
+
+      # Applies a refresh once a test reads what is rendered, after the frames sent before it
+      #
+      # @param refresh [Hash] A _refresh payload ({ h:, p:, c: })
+      # @return [void]
+      def queue(refresh)
+        registry.queue(self, refresh)
       end
 
       # @return [String] The reconstructed HTML with child placeholders resolved
@@ -56,7 +67,7 @@ module LiveCable
         statics = statics_by_template[last_template]
 
         parts.map { |part| Rendering::Tree.render(part, statics) }.join.gsub(CHILD_PLACEHOLDER) do
-          @children[CGI.unescapeHTML(Regexp.last_match[:live_id])].html
+          registry.state(CGI.unescapeHTML(Regexp.last_match[:live_id])).html
         end
       end
 
@@ -70,6 +81,9 @@ module LiveCable
 
       # @return [String, nil] The template hash of the last refresh
       attr_accessor :last_template
+
+      # @return [LiveCable::Testing::RenderStates]
+      attr_reader :registry
     end
   end
 end
