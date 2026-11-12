@@ -69,7 +69,7 @@ module LiveCable
     def add_component(child)
       return unless live_connection
 
-      live_connection.add_component(child)
+      live_connection.add_component(child, placed_by: component)
       children << child
       (@children_by_part[@current_part] ||= []) << child
     end
