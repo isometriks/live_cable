@@ -50,9 +50,12 @@ module LiveCable
         @renderer_class = build_renderer_class
       end
 
+      # @param component [LiveCable::Component]
+      # @param view_context [ActionView::Base]
+      # @param render_context [LiveCable::RenderContext, nil] The component's, for its collection streams
       # @return [PartialRenderer]
-      def for_component(component, view_context)
-        renderer_class.new(component, parts, view_context, virtual_path, template)
+      def for_component(component, view_context, render_context: nil)
+        renderer_class.new(component, parts, view_context, virtual_path, template, render_context:)
       end
 
       # Points the error's frames in this template's part methods at the
@@ -112,6 +115,7 @@ module LiveCable
       def build_renderer_class
         partial = self
         metadata = self.metadata
+        streams = self.streams
         rows = self.rows
         path = self.path
         syntax_message = ->(error, index, row: false) { line_map.syntax_message(error, index, row:) }
@@ -119,6 +123,7 @@ module LiveCable
         Class.new(PartialRenderer) do
           @metadata = metadata
           @partial = partial
+          @streams = streams
           @row_method_calls = rows.values.flat_map { |row| row[:component_method_calls] }.uniq
 
           class << self
@@ -127,6 +132,9 @@ module LiveCable
 
             # @return [LiveCable::Rendering::Partial]
             attr_reader :partial
+
+            # @return [Hash{Symbol=>Streams::Stream}]
+            attr_reader :streams
 
             # @return [Array<Symbol>] The names stream rows call on the component
             attr_reader :row_method_calls
@@ -203,6 +211,17 @@ module LiveCable
             RUBY
           rescue SyntaxError => e
             raise SyntaxError, syntax_message.call(e, scope, row: true)
+          end
+
+          # The row's own id, for the development check that it is the row's key
+          streams.each_value do |stream|
+            next unless stream.user_id_code
+
+            class_eval(<<~RUBY, __FILE__, __LINE__ + 1)
+              def #{stream.id_method}(#{rows.fetch(stream.scope)[:param]})
+                #{stream.user_id_code}
+              end
+            RUBY
           end
         end
       end
