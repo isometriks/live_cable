@@ -22,6 +22,15 @@ RSpec.describe LiveCable::Stream do
       expect(stream(->(feed, *) { feed.recent }).initial_items).to eq(%w[one two])
     end
 
+    it "doesn't give the component to a composed or C method proc, whose splat may take nothing" do
+      expect(stream(-> { [2, 1] } >> :sort.to_proc).initial_items).to eq([1, 2])
+      expect(stream(Array.method(:new).to_proc).initial_items).to eq([])
+    end
+
+    it 'counts rows with the same key once towards the limit' do
+      expect(stream(-> { [1, 2, 3, 4, 4, 4] }, limit: 3).initial_items).to eq([2, 3, 4])
+    end
+
     it 'returns no rows without a lambda, or for a lambda that returns nil' do
       expect(stream.initial_items).to eq([])
       expect(stream(-> {}).initial_items).to eq([])

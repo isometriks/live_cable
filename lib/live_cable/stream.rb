@@ -97,7 +97,7 @@ module LiveCable
       initial = declaration.initial
       return [] unless initial
 
-      items = (initial.arity.zero? ? initial.call : initial.call(component)).to_a
+      items = LiveCable.call_default(initial, component).to_a
       return items unless limit && items.size > limit
 
       items = items.to_h { |item| [key_for(item), item] }.values
