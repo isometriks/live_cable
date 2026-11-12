@@ -6,7 +6,7 @@ RSpec.describe LiveCable::Stream do
   let(:component) { Live::StreamFeed.new('unit') }
 
   def stream(initial = nil, dom_id: ->(row) { "row_#{row}" }, limit: nil)
-    described_class.new(described_class::Declaration.new(:messages, initial, dom_id, limit), component)
+    described_class.new(described_class::Declaration.new(:messages, initial, dom_id, limit, :last), component)
   end
 
   describe '#initial_items' do

@@ -38,6 +38,12 @@ RSpec.describe 'Collection stream declarations and verbs' do
     component.collection_stream_named(name).ops
   end
 
+  def change_feed
+    feed.title = "#{feed.title}."
+    feed.stream_insert(:messages, message)
+    true
+  end
+
   def locked(component, &)
     component.connection.synchronize(&)
   end
@@ -46,11 +52,15 @@ RSpec.describe 'Collection stream declarations and verbs' do
     it 'records the declaration' do
       initial = -> { [] }
       dom_id = ->(row) { "row-#{row.id}" }
-      klass = component_class { stream :messages, initial, dom_id:, limit: 3 }
+      klass = component_class do
+        stream :messages, initial, dom_id:, limit: 3
+        stream :newest, limit: 3, keep: :first
+      end
 
       expect(klass.collection_streams[:messages]).to have_attributes(
-        name: :messages, initial:, dom_id:, limit: 3
+        name: :messages, initial:, dom_id:, limit: 3, keep: :last
       )
+      expect(klass.collection_streams[:newest]).to have_attributes(limit: 3, keep: :first)
       expect(Live::StreamFeed.collection_streams.keys).to eq(%i[messages])
       expect(LiveCable::Component.collection_streams).to be_empty
     end
@@ -94,6 +104,13 @@ RSpec.describe 'Collection stream declarations and verbs' do
           "got #{limit.inspect}"
         )
       end
+
+      expect { component_class { stream :messages, limit: 3, keep: :newest } }.to raise_error(
+        ArgumentError, "Live::Declared can't declare stream :messages: keep: must be :first or :last, got :newest"
+      )
+      expect { component_class { stream :messages, keep: :first } }.to raise_error(
+        ArgumentError, "Live::Declared can't declare stream :messages: keep: needs a limit:"
+      )
     end
 
     it 'raises at class load for a name declared twice, here or in a superclass' do
@@ -251,14 +268,17 @@ RSpec.describe 'Collection stream declarations and verbs' do
       feed.perform(:add, id: 1)
       feed.receive_stream('feed', 2)
 
-      expect(ops(feed).map { |op| op[0..1] }).to eq([%w[a messages_message_1], %w[a messages_message_2]])
+      expect(feed.stream_ops(:messages).map { |op| op[0..1] }).to eq(
+        [['reset', []], %w[a messages_message_1], %w[a messages_message_2]]
+      )
+      expect(feed.stream_ids(:messages)).to eq(%w[messages_message_1 messages_message_2])
     end
 
     it 'run from after_connect' do
       stub_const('Message', message_class)
       feed = live_mount(feed_class { after_connect { stream_insert(:messages, Message.new(3, 'early')) } })
 
-      expect(ops(feed).map { |op| op[0..1] }).to eq([%w[a messages_message_3]])
+      expect(feed.stream_ids(:messages)).to eq(%w[messages_message_3])
     end
   end
 
@@ -367,7 +387,7 @@ RSpec.describe 'Collection stream declarations and verbs' do
       expect(result).to be(true)
       expect(feed.broadcasts(:_refresh).size).to eq(1)
       expect(feed.rendered).to have_css('[data-testid="title"]', text: 'Updated')
-      expect(ops(feed).map(&:first)).to eq(%w[a])
+      expect(feed.stream_ids(:messages)).to eq(%w[messages_message_42])
     end
 
     it 'only runs the block when nested inside a lock holder, so an action sends one frame' do
@@ -389,16 +409,42 @@ RSpec.describe 'Collection stream declarations and verbs' do
       expect(feed.rendered).to have_css('[data-testid="title"]', text: 'Nested!')
     end
 
-    it "lets the block's error through and sends nothing" do
+    it 'sends what the block changed before it raised, then lets the error through' do
       feed.clear_broadcasts
 
       expect do
         feed.live_update do
-          feed.title = 'Lost'
+          feed.title = 'Kept'
+          feed.stream_insert(:messages, message)
           raise 'boom'
         end
       end.to raise_error(RuntimeError, 'boom')
-      expect(feed.broadcasts).to be_empty
+
+      expect(feed.broadcasts(:_refresh).size).to eq(1)
+      expect(feed.rendered).to have_css('[data-testid="title"]', text: 'Kept')
+      expect(feed.stream_ids(:messages)).to eq(%w[messages_message_42])
+    end
+
+    it 'sends what the block changed when it is left early' do
+      leave = {
+        return: -> { feed.live_update { change_feed and return } },
+        break: -> { feed.live_update { change_feed and break } },
+        throw: -> { catch(:done) { feed.live_update { change_feed and throw :done } } },
+        timeout: lambda do
+          Timeout.timeout(0.05) { feed.live_update { change_feed and sleep } }
+        rescue Timeout::Error
+          nil
+        end,
+      }
+
+      leave.each do |way, exit|
+        feed.clear_broadcasts
+        define_singleton_method(:leave_early, &exit)
+        leave_early
+
+        expect(feed.broadcasts(:_refresh).size).to eq(1), "sent nothing after #{way}"
+        expect(feed.stream_ops(:messages).size).to eq(1)
+      end
     end
 
     it 'checks the connection again once it holds the lock' do
@@ -427,8 +473,12 @@ RSpec.describe 'Collection stream declarations and verbs' do
   end
 
   describe 'keys' do
+    # The template doesn't render :notes, which only verify_stream_items minds
     def feed_with(dom_id)
+      LiveCable.configuration.verify_stream_items = false
       live_mount(feed_class { stream :notes, dom_id: })
+    ensure
+      LiveCable.configuration.verify_stream_items = true
     end
 
     it 'default to dom_id(row, name)' do
@@ -529,8 +579,8 @@ RSpec.describe 'Collection stream declarations and verbs' do
 
       expect(feed.collection_stream_named(:messages)).to have_attributes(ops: [], reset?: true, collapsed?: true)
       expect(LiveCable.logger).to have_received(:warn).with(
-        '[LiveCable] stream :messages of stream_feed/waiting queued 1000 ops before Live::StreamFeed subscribed, ' \
-        'so they were dropped: it refills from its initial lambda when it renders'
+        '[LiveCable] stream :messages of Live::StreamFeed queued 1000 ops before it subscribed, so they were ' \
+        'dropped: it refills from its initial lambda when it renders'
       ).once
     end
 

@@ -41,7 +41,7 @@ module LiveCable
       # @api private
       # @return [Boolean] whether changes wait for a render to send them
       def render_pending?
-        live_connection.changeset_for(self).any?
+        live_connection.changeset_for(self).any? || collection_streams_pending?
       end
 
       # @param channel [ActionCable::Channel::Base]

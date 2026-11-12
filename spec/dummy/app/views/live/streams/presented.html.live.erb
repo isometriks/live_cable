@@ -1,0 +1,7 @@
+<div>
+  <ul live-stream="messages">
+    <%= live_stream_for :messages do |message| %>
+      <%= render 'live/streams/presented_row', message: present(message) %>
+    <% end %>
+  </ul>
+</div>

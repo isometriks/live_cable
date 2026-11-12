@@ -30,11 +30,13 @@ module LiveCable
         # @param initial [Proc, nil] the rows of a full render
         # @param dom_id [Proc, nil] a row's key, run on the component
         # @param limit [Integer, nil] the most rows the client keeps
+        # @param keep [Symbol, nil] :first or :last (the default), the rows a
+        #   full render keeps under the limit
         # @raise [ArgumentError] for a bad declaration or a name already taken
         # @return [void]
-        def stream(name, initial = nil, dom_id: nil, limit: nil)
-          check_stream_declaration(name, initial, dom_id, limit)
-          declaration = LiveCable::Stream::Declaration.new(name, initial, dom_id, limit)
+        def stream(name, initial = nil, dom_id: nil, limit: nil, keep: nil)
+          check_stream_declaration(name, initial, dom_id, limit, keep)
+          declaration = LiveCable::Stream::Declaration.new(name, initial, dom_id, limit, keep || :last)
 
           { dom_id: DomId, dom_class: DomClass }.each do |method, identifier|
             include identifier unless method_defined?(method) || private_method_defined?(method)
@@ -92,9 +94,10 @@ module LiveCable
         # @param initial [Object]
         # @param dom_id [Object]
         # @param limit [Object]
+        # @param keep [Object]
         # @raise [ArgumentError]
         # @return [void]
-        def check_stream_declaration(name, initial, dom_id, limit)
+        def check_stream_declaration(name, initial, dom_id, limit, keep)
           problem =
             if !name.is_a?(Symbol) || !name.match?(LiveCable::Rendering::Streams::NAME)
               "a stream's name is a Symbol of lowercase letters, digits and underscores that starts with a " \
@@ -105,6 +108,10 @@ module LiveCable
               "dom_id: must be a proc, got #{dom_id.inspect}"
             elsif !limit.nil? && !(limit.is_a?(Integer) && limit.positive?)
               "limit: must be a positive Integer or nil, got #{limit.inspect}"
+            elsif !keep.nil? && !%i[first last].include?(keep)
+              "keep: must be :first or :last, got #{keep.inspect}"
+            elsif !keep.nil? && limit.nil?
+              'keep: needs a limit:'
             else
               stream_name_taken(name)
             end
@@ -175,9 +182,9 @@ module LiveCable
         changing_stream(name, __method__).reset
       end
 
-      # Run the block holding the connection's lock, then send what changed.
-      # Inside an action, a callback or another lock holder it only runs the
-      # block.
+      # Run the block holding the connection's lock, then send what changed,
+      # also when the block raises or is left early. Inside an action, a callback or another
+      # lock holder it only runs the block.
       #
       # @yield Changes the component's state or streams
       # @return [Object] the block's value
@@ -192,9 +199,12 @@ module LiveCable
         connection.synchronize do
           raise no_connection_error(__method__) unless live_connection.equal?(connection)
 
-          result = yield
-          connection.broadcast_changeset
-          result
+          begin
+            yield
+          ensure
+            # What the block changed stands however it ends, so the page gets it now
+            connection.broadcast_changeset
+          end
         end
       end
 
@@ -208,6 +218,62 @@ module LiveCable
         end
 
         collection_stream_states[name] ||= LiveCable::Stream.new(declaration, self)
+      end
+
+      # @api private
+      # @param name [Symbol]
+      # @return [Array(String, LiveCable::Rendering::Streams::Stream), nil]
+      #   The last rendered template and where it puts the stream, if it has it
+      def rendered_collection_stream(name)
+        stream = previous_live_template&.streams&.[](name)
+        [previous_template_path, stream] if stream
+      end
+
+      # @api private
+      # @param name [Symbol]
+      # @return [Boolean] whether the client holds the stream where the last
+      #   rendered template puts it
+      def collection_stream_held?(name)
+        stream = previous_live_template&.streams&.[](name)
+        !stream.nil? && tree_tracker.held_stream?(previous_template_path, previous_live_template.statics, stream)
+      end
+
+      # @api private
+      # @return [Boolean] whether a stream the client holds has ops or a reset
+      #   to send. One it doesn't hold sends them with its next full render.
+      def collection_streams_pending?
+        collection_stream_states.any? { |name, stream| (stream.ops? || stream.reset?) && collection_stream_held?(name) }
+      end
+
+      # @api private
+      # Drops what's queued for streams the client doesn't hold, which only a
+      # render that shows them again would have sent. Before the client holds
+      # anything for the template, the next render is a full one and sends it.
+      # A render still to come may show one, so until it runs they are kept.
+      #
+      # @return [void]
+      def discard_absent_stream_ops
+        return if collection_stream_states.empty? || previous_live_template.nil?
+        return if render_halted || live_connection.changeset_for(self).any?
+        return unless tree_tracker.known?(previous_template_path, previous_live_template.statics)
+
+        collection_stream_states.each { |name, stream| stream.discard unless collection_stream_held?(name) }
+      end
+
+      # @api private
+      # @return [String, nil] why no render sends queued ops this cycle
+      def collection_stream_ops_waiting
+        if !subscribed?
+          'before it subscribed'
+        elsif render_halted
+          'while a render callback halted its renders'
+        end
+      end
+
+      # @api private
+      # @return [void]
+      def discard_stream_ops
+        collection_stream_states.each_value(&:discard)
       end
 
       private

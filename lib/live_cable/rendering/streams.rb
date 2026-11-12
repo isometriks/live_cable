@@ -30,6 +30,11 @@ module LiveCable
       Stream = Data.define(:name, :part, :path, :scope, :virtual_path, :user_id_code, :key_id) do
         # @return [Symbol]
         def row_method = Streams.row_method(scope)
+
+        # The row's own id attribute, for the development check
+        #
+        # @return [Symbol]
+        def id_method = :"__lc_stream_id_#{scope}"
       end
 
       # A `live_stream_for` block tag

@@ -9,7 +9,7 @@ module LiveCable
     POSITIONS = { end: 'a', start: 'p' }.freeze
 
     # What `stream` declares on the component class
-    Declaration = Data.define(:name, :initial, :dom_id, :limit) do
+    Declaration = Data.define(:name, :initial, :dom_id, :limit, :keep) do
       # @return [String] what a row is called in messages
       def row_name
         singular = name.to_s.singularize
@@ -36,6 +36,9 @@ module LiveCable
 
     # @return [Integer, nil]
     def limit = declaration.limit
+
+    # @return [Symbol] :first or :last, the rows a full render keeps under the limit
+    def keep = declaration.keep
 
     # @param row [Object]
     # @param at [Symbol] :end or :start
@@ -88,12 +91,17 @@ module LiveCable
       nil
     end
 
-    # @return [Array] the initial lambda's rows
+    # @return [Array] the initial lambda's rows, those the limit keeps. Rows
+    #   with the same key count as one.
     def initial_items
       initial = declaration.initial
       return [] unless initial
 
-      (initial.arity.zero? ? initial.call : initial.call(component)).to_a
+      items = (initial.arity.zero? ? initial.call : initial.call(component)).to_a
+      return items unless limit && items.size > limit
+
+      items = items.to_h { |item| [key_for(item), item] }.values
+      keep == :first ? items.first(limit) : items.last(limit)
     end
 
     # @param row [Object]
@@ -101,6 +109,11 @@ module LiveCable
     def key_for(row)
       dom_id = declaration.dom_id
       check_key(dom_id ? component.instance_exec(row, &dom_id) : default_key(row))
+    end
+
+    # @return [String] a dom_id: declaration for messages
+    def dom_id_example
+      "`stream :#{name}, dom_id: ->(#{declaration.row_name}) { … }`"
     end
 
     private
@@ -125,13 +138,12 @@ module LiveCable
     def push(op)
       return if collapsed
 
-      # Only an unsubscribed component queues across cycles; past the bound a
-      # refill from the lambda replaces what it queued
-      if ops.size >= MAX_PENDING && !component.subscribed?
+      # Only an unsubscribed or halted component queues across cycles; past
+      # the bound a refill from the lambda replaces what it queued
+      if ops.size >= MAX_PENDING && (waiting = component.collection_stream_ops_waiting)
         LiveCable.warn_once(
-          "[LiveCable] stream :#{name} of #{component.live_id} queued #{MAX_PENDING} ops before " \
-          "#{component.class.name} subscribed, so they were dropped: it refills from its initial lambda " \
-          'when it renders'
+          "[LiveCable] stream :#{name} of #{component.class.name} queued #{MAX_PENDING} ops #{waiting}, so they " \
+          'were dropped: it refills from its initial lambda when it renders'
         )
         self.ops = []
         self.refilling = self.collapsed = true
@@ -163,11 +175,6 @@ module LiveCable
     # @param row [Object]
     # @return [String]
     def row_class(row) = row.class.name || row.class.inspect
-
-    # @return [String]
-    def dom_id_example
-      "`stream :#{name}, dom_id: ->(#{declaration.row_name}) { … }`"
-    end
 
     # @param key [Object]
     # @return [String]

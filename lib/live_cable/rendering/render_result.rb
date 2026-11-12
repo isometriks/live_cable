@@ -21,6 +21,14 @@ module LiveCable
       # @return [Hash{Integer=>Array<String>}] Statics of tree scopes the client has not seen
       attr_reader :statics
 
+      # @param template_path [String]
+      # @return [String] What a render of the template sends as h
+      def self.template_hash(template_path)
+        TEMPLATE_HASHES.compute_if_absent(template_path) do
+          Digest::SHA256.hexdigest(template_path)[0..11].freeze
+        end
+      end
+
       # @param live_id [String]
       # @param parts [Array<String, Hash, nil>] Rendered parts; nil is unchanged
       # @param template_path [String]
@@ -28,9 +36,7 @@ module LiveCable
       def initialize(live_id, parts, template_path, statics: {})
         @live_id = live_id
         @parts = parts
-        @template_hash = TEMPLATE_HASHES.compute_if_absent(template_path) do
-          Digest::SHA256.hexdigest(template_path)[0..11].freeze
-        end
+        @template_hash = self.class.template_hash(template_path)
         @child_results = {}
         @statics = statics
       end
