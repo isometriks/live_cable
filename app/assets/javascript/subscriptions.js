@@ -130,17 +130,22 @@ const FOREIGN_ROOTS = {
  * are in that namespace.
  * @param {string} html
  * @param {string} namespace - The namespace of the row elements
- * @returns {Node}
+ * @returns {Node|null} Null when the row is more than one node, comments aside
  */
 function createRowFromHTML(html, namespace) {
   const root = FOREIGN_ROOTS[namespace]
+  const row = root ? createDOMFromHTML(`<${root}>${html}</${root}>`).firstChild : createDOMFromHTML(html)
+  const alone = Array.from(row?.parentNode?.childNodes ?? [])
+    .every(node => node === row || node.nodeType === Node.COMMENT_NODE)
 
-  if (!root) {
-    return createDOMFromHTML(html)
+  if (!row || !alone) {
+    return null
   }
 
-  const row = createDOMFromHTML(`<${root}>${html}</${root}>`).firstChild
-  row?.remove()
+  if (root) {
+    row.remove()
+  }
+
   return row
 }
 
@@ -917,8 +922,9 @@ class ComponentState {
       return null
     }
 
-    const found = rowOpLoops(stored, refresh['p'])
-    const loops = found && rowsPlaceChildren(found, refresh['c'] ?? {}, { ...this.statics, ...refresh['s'] }) ? found : null
+    const statics = { ...this.statics, ...refresh['s'] }
+    const found = rowOpLoops(stored, refresh['p'], statics)
+    const loops = found && rowsPlaceChildren(found, refresh['c'] ?? {}, statics) ? found : null
 
     if (loops) {
       this.#apply(refresh)
