@@ -66,6 +66,12 @@ turns a 0.7 page away.
   given it, as the guide says; one with only keyword or optional parameters
   is still called without it. RuboCop's `Style/SymbolProc` rewrites
   `->(c) { c.method }` to the first form. (gem)
+- **Reading a connection identifier such as `current_user` on the page load
+  raised a bare NameError that didn't say why.** The prerendered component
+  has no ActionCable connection to read it from, and nor does a child its
+  parent renders before it subscribes. The NameError now says so, and the
+  lifecycle and collection streams guides show how to pass the value instead.
+  (gem)
 - **A component kept its inline children's last rendered HTML in memory until
   it rendered again.** The render context a component keeps between renders
   held every child result its last render sent. It now lets them go once they
