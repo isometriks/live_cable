@@ -45,6 +45,10 @@ class HomeController < ApplicationController
   def toggle; end
   def toggle_props; end
   def lost_frame; end
+  def panel; end
+  def shell_frame; end
+  def shell_stream; end
+  def replace_shell; end
   def chat_test; end
   def reactive_inputs; end
   def chores; end
