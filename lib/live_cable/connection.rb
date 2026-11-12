@@ -34,7 +34,12 @@ module LiveCable
     # Only ever one connection's lock per job - never take another
     # connection's while holding this one.
     def synchronize(&)
-      @monitor.synchronize(&)
+      monitor.synchronize(&)
+    end
+
+    # @return [Boolean] whether the current thread holds this connection's lock
+    def synchronized?
+      monitor.mon_owned?
     end
 
     # A fresh controller, view, request and response per socket render, on an
@@ -63,5 +68,8 @@ module LiveCable
 
     # @return [Hash<String, Component>]
     attr_reader :components
+
+    # @return [Monitor]
+    attr_reader :monitor
   end
 end

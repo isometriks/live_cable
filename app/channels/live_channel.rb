@@ -43,12 +43,7 @@ class LiveChannel < ActionCable::Channel::Base
         component.apply_defaults
       end
 
-      component.connect(self)
-
-      sent = (!rendered || component.unsent_render?) && live_connection.broadcast_subscribe_render(component)
-
-      # Also when a render callback halted the render it was owed: the page keeps what it has
-      component.broadcast_subscribe if rendered && !sent
+      live_connection.subscribe_component(component, self, rendered:)
     rescue StandardError, ScriptError => error
       live_connection.handle_error(component, error, channel: self)
     end
