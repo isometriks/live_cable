@@ -605,6 +605,8 @@ self.name.concat("Doe")
 
 For more details on the change tracking architecture, see the [architecture guide](https://livecable.io/guide/architecture).
 
+A method that runs a query depends on nothing dependency tracking can see, so it doesn't re-render when the rows change. `reactive_query :entries, -> { Entry.where(spent_on: day) }` declares a query whose result re-renders when it changes, without holding the rows between renders, and `refresh(:entries)` re-runs it from a `stream_from` callback. See [Query-Backed State](https://livecable.io/guide/reactive-variables#query-backed-state).
+
 ## Shared Variables
 
 Shared variables allow multiple components on the same connection to access the same state. There are two types:
