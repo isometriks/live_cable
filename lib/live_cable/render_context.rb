@@ -141,15 +141,46 @@ module LiveCable
       end
     end
 
+    # Siblings given the same collection share its walk, so this is memoized
+    # for the whole render: nothing may change a prop while the parent renders.
+    #
+    # @param value [Object] a prop
+    # @return [Integer, nil] a digest of an Array or Hash and the records in it
+    def prop_digest(value)
+      value = value.__getobj__ while value.is_a?(Delegator)
+      content_digest(value) if value.is_a?(::Array) || value.is_a?(::Hash)
+    end
+
     # A finished context is kept until the next render; drop what it unwrapped.
     def forget_tracked_values
-      @tracked_values = @unindexed = @unwrapped_nested = @stored_wrappers = nil
+      self.tracked_values = self.unindexed = self.unwrapped_nested = self.stored_wrappers = self.content_digests = nil
     end
 
     private
 
     # @return [LiveCable::RenderContext, nil]
     attr_reader :root
+
+    # @return [Integer, nil] the part being rendered
+    attr_accessor :current_part
+
+    # @return [Integer]
+    attr_writer :inline_renders
+
+    # @return [Hash{Object => Array<Array(LiveCable::Delegator, Array)>}, nil]
+    attr_writer :tracked_values
+
+    # @return [Array<LiveCable::Delegator>, nil]
+    attr_writer :unindexed
+
+    # @return [Hash{Object => Object}, nil]
+    attr_writer :unwrapped_nested
+
+    # @return [Hash{Object => Array<LiveCable::Delegator>}, nil]
+    attr_writer :stored_wrappers
+
+    # @return [Hash{Array, Hash => Integer}, nil]
+    attr_writer :content_digests
 
     # @return [Hash{Object => Array<Array(LiveCable::Delegator, Array)>}] by identity
     def tracked_values
@@ -204,6 +235,36 @@ module LiveCable
       end
 
       sources
+    end
+
+    # @return [Hash{Array, Hash => Integer}] by identity
+    def content_digests
+      @content_digests ||= {}.compare_by_identity
+    end
+
+    # @param value [Object]
+    # @return [Integer]
+    def content_digest(value)
+      case value
+      when Delegator then content_digest(value.__getobj__)
+      when ModelObserver then [value.class, value.id, value.live_cable_writes].hash
+      when ::Array, ::Hash
+        return content_digests[value] if content_digests.key?(value)
+
+        content_digests[value] = 0
+        content_digests[value] = collection_digest(value)
+      else value.hash
+      end
+    end
+
+    # @param value [Array, Hash]
+    # @return [Integer]
+    def collection_digest(value)
+      if value.is_a?(::Hash)
+        value.map { |key, child| [key, content_digest(child)] }.hash
+      else
+        value.map { |child| content_digest(child) }.hash
+      end
     end
 
     def nested_entries(value)
