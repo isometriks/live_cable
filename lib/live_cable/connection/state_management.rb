@@ -155,13 +155,13 @@ module LiveCable
       # @return [Set<Symbol>, nil]
       attr_writer :written_after_render
 
+      # @param component [LiveCable::Component]
+      # @param initial_value [Proc, nil]
+      # @return [Object, nil] The default, given the component when it takes a positional argument
       def process_initial_value(component, initial_value)
         return if initial_value.nil?
 
-        args = []
-        args << component if initial_value.arity.positive?
-
-        initial_value.call(*args)
+        LiveCable.call_default(initial_value, component)
       end
     end
   end

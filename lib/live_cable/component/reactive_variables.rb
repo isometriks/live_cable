@@ -103,12 +103,7 @@ module LiveCable
 
             return if initial_value.nil?
 
-            prerender_container[variable] =
-              if initial_value.arity.positive?
-                initial_value.call(self)
-              else
-                initial_value.call
-              end
+            prerender_container[variable] = LiveCable.call_default(initial_value, self)
           end
 
           define_method("#{variable}=") do |value|

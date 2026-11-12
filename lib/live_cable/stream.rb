@@ -96,7 +96,7 @@ module LiveCable
       initial = declaration.initial
       return [] unless initial
 
-      items = (initial.arity.zero? ? initial.call : initial.call(component)).to_a
+      items = LiveCable.call_default(initial, component).to_a
       return items unless limit
 
       keep == :first ? items.first(limit) : items.last(limit)

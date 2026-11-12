@@ -35,6 +35,18 @@ module LiveCable
     logger.warn(message)
   end
 
+  # Call a reactive, shared or stream default, giving it the component when
+  # it takes a positional argument: `->(c) { … }`, `lambda(&:method)` or a
+  # splat, but not one with only keyword or optional parameters.
+  #
+  # @param initial [Proc]
+  # @param component [LiveCable::Component]
+  # @return [Object] The proc's value
+  def self.call_default(initial, component)
+    positional = initial.parameters(lambda: true).any? { |type, _| %i[req rest].include?(type) }
+    positional ? initial.call(component) : initial.call
+  end
+
   # @return [Logger]
   def self.logger
     if defined?(Rails) && Rails.respond_to?(:logger) && Rails.logger
