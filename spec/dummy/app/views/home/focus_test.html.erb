@@ -1,0 +1,6 @@
+<script>
+  customElements.define('focused-field', class extends HTMLElement {
+    connectedCallback() { this.querySelector('input').focus() }
+  })
+</script>
+<%= live('focus_test', id: 'focus') %>

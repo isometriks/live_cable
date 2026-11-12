@@ -43,6 +43,7 @@ Dummy::Application.routes.draw do
   get '/reactive_inputs', to: 'home#reactive_inputs'
   get '/live_partials', to: 'home#live_partials'
   get '/chores', to: 'home#chores'
+  get '/focus_test', to: 'home#focus_test'
   get '/page_context', to: 'home#page_context'
   post '/page_context', to: 'home#page_context_submitted'
   get '/framed_page_context', to: 'home#framed_page_context'

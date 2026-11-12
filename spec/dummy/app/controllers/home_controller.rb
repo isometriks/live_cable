@@ -60,6 +60,7 @@ class HomeController < ApplicationController
   def reactive_inputs; end
   def live_partials; end
   def chores; end
+  def focus_test; end
   def page_context; end
   def framed_page_context; end
   def rejected; end
