@@ -213,6 +213,14 @@ RSpec.describe 'reactive_query' do
       expect(aggregates(sql)).to be_empty
     end
 
+    it 'ships the change its new SQL marks with the render that shows it' do
+      list = live_mount('chore_list')
+
+      list.perform(:switch_list, list: 'work')
+
+      expect(list.connection.changeset_for(list.component)).to be_empty
+    end
+
     it 'leaves the query alone when an unrelated variable changes' do
       list = live_mount('chore_list')
       list.clear_broadcasts

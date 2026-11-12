@@ -289,6 +289,19 @@ RSpec.describe LiveCable::Container do
     end
   end
 
+  describe '#marked_since' do
+    it 'lists the names marked since a mark count, already pending or not' do
+      container.mark_dirty(:username, :email)
+      mark = container.marks
+
+      container.mark_dirty(:email)
+      container.mark_dirty(:age)
+
+      expect(container.marked_since(mark)).to contain_exactly(:email, :age)
+      expect(container.marked_since(container.marks)).to be_empty
+    end
+  end
+
   describe '#changed?' do
     it 'returns false when changeset is empty' do
       expect(container.changed?).to be false

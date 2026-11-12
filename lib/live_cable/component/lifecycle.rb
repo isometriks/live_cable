@@ -20,6 +20,20 @@ module LiveCable
       end
 
       # @api private
+      # Runs the render callbacks around a render. A shared variable written
+      # once the render is done, as in after_render, stays pending for the
+      # next update.
+      #
+      # @yield the render
+      # @return [Object] what run_callbacks returns
+      def run_render_callbacks
+        rendered = nil
+        result = run_callbacks(:render) { yield.tap { rendered = live_connection&.shared_marks } }
+        live_connection&.keep_shared_writes(rendered) if rendered
+        result
+      end
+
+      # @api private
       def live_channel?
         !channel.nil?
       end

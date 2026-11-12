@@ -19,7 +19,9 @@ module LiveCable
   # - Shared reactive variables use a special SHARED_CONTAINER
   # - During message processing, mutations are tracked in a changeset
   # - After message processing, components with dirty changesets are re-rendered
-  # - Changesets are reset when the next message or stream callback starts
+  # - A render consumes the names that were pending when it started; a name
+  #   first marked while it ran, or marked once it is done, stays pending for
+  #   the next cycle
   #
   # Change Tracking:
   # 1. Value is stored via []=
@@ -32,6 +34,8 @@ module LiveCable
     def initialize(...)
       super
       @changeset = []
+      @marks = 0
+      @marked_at = {}
     end
 
     # Store a value in the container, automatically wrapping supported types
@@ -73,10 +77,26 @@ module LiveCable
     # @example
     #   container.mark_dirty(:username, :email)
     def mark_dirty(*variables)
+      self.marks += 1
+      variables.each { |variable| marked_at[variable] = marks }
       @changeset |= variables # Union operator keeps values unique
     end
 
-    # Returns the list of variables that have changed during this message cycle.
+    # @return [Integer] how many times #mark_dirty has been called, to pass
+    #   to #marked_since
+    attr_reader :marks
+
+    # @param mark [Integer] a count #marks returned
+    # @return [Array<Symbol>] the names marked since #marks returned it
+    def marked_since(mark)
+      return [] if marks == mark
+
+      marked_at.filter_map { |variable, at| variable if at > mark }
+    end
+
+    # Returns the list of variables that changed since a render last shipped them.
+    # Never changed in place: marking or consuming replaces it, so a render
+    # holds it as its snapshot.
     #
     # @return [Array<Symbol>] List of dirty variable names
     attr_reader :changeset
@@ -88,12 +108,19 @@ module LiveCable
       !@changeset.empty?
     end
 
-    # Clear the changeset before tracking a new round of changes.
-    # Called by Connection before each message or stream callback.
+    # Clear the changeset, as when a component's state is abandoned.
     #
     # @return [void]
     def reset_changeset
       @changeset = []
+    end
+
+    # Clear the given names, which a render has shipped.
+    #
+    # @param names [Array<Symbol>]
+    # @return [void]
+    def consume(names)
+      @changeset -= names
     end
 
     # Get or create the observer for this container.
@@ -120,12 +147,18 @@ module LiveCable
 
       # Clear the container's data
       clear
-      @changeset&.clear
+      reset_changeset
       @observer&.detach
       @observer = nil
     end
 
     private
+
+    # @return [Integer]
+    attr_writer :marks
+
+    # @return [Hash{Symbol => Integer}] the value of #marks when each name was last marked
+    attr_reader :marked_at
 
     def remove_observer_from(value, key)
       value.try(:remove_live_cable_observer, observer, key)

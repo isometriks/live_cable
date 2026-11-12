@@ -52,8 +52,11 @@ module LiveCable
       def render_in(view_context)
         template_changed = false
         template = nil
+        shipped = nil
 
         view, render_context = view_context.with_render_context(self) do
+          # Taken here, after a new inline child's defaults are applied
+          shipped = live_connection&.pending_changes(self)
           result = view_context.render(template: to_partial_path, locals: locals(view_context))
 
           unless result.is_a?(LiveCable::Rendering::Partial)
@@ -61,6 +64,7 @@ module LiveCable
               "[LiveCable] #{to_partial_path} was rendered without a .live.erb template; " \
               'the full template diff is sent on every change, which is less performant.'
             )
+            live_connection.consume(self, shipped) if shipped
 
             next result
           end
@@ -89,7 +93,11 @@ module LiveCable
           tree_tracker.reset(current_template_path) if changes == :all
           template = result
 
-          result.for_component(self, view_context).render_changes(changes)
+          parts = result.for_component(self, view_context).render_changes(changes)
+          # Before an inline child's after_render, so what that writes stays pending
+          live_connection.consume(self, shipped) if shipped
+
+          parts
         end
 
         # A render callback halted this inline render: the client keeps the
