@@ -1,0 +1,7 @@
+<div>
+  <ol live-stream="notices">
+    <%= live_stream_for :notices do |notice| %>
+      <li><%= notice.body %></li>
+    <% end %>
+  </ol>
+</div>
