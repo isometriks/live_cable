@@ -49,7 +49,7 @@ class LiveChannel < ActionCable::Channel::Base
       else
         component.broadcast_render(subscribed: true)
       end
-    rescue StandardError => error
+    rescue StandardError, ScriptError => error
       live_connection.handle_error(component, error, channel: self)
     end
   end
@@ -68,7 +68,7 @@ class LiveChannel < ActionCable::Channel::Base
       return broadcast(_status: 'destroy') unless current
 
       live_connection.receive(component, data)
-    rescue StandardError => error
+    rescue StandardError, ScriptError => error
       live_connection.handle_error(component, error, channel: self)
     end
   end
