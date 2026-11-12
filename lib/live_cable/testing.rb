@@ -24,6 +24,17 @@ module LiveCable
   #     end
   #   end
   module Testing
+    RENDER_STATES = ObjectSpace::WeakKeyMap.new
+    private_constant :RENDER_STATES
+
+    # @api private
+    # @param connection [LiveCable::Connection]
+    # @return [RenderStates] What the client would hold for each component
+    #   on the connection
+    def self.render_states(connection)
+      RENDER_STATES[connection] ||= RenderStates.new
+    end
+
     # Mount a component for testing.
     #
     # Mirrors what +LiveChannel#subscribed+ does in production: the component
@@ -56,7 +67,9 @@ module LiveCable
         else LiveCable.instance_from_string(component.to_s, id)
         end
 
-      test_component = TestComponent.new(instance, connection, TestChannel.new(identifiers, path: at))
+      state = Testing.render_states(connection).restart(instance.live_id)
+      channel = TestChannel.new(identifiers, path: at, render_state: state)
+      test_component = TestComponent.new(instance, connection, channel)
 
       connection.synchronize do
         connection.add_component(instance)

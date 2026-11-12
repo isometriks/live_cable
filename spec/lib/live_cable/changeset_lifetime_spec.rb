@@ -72,6 +72,16 @@ RSpec.describe 'Changesets consumed by the render that ships them' do
       expect(host.rendered).to have_css('[data-testid="flash"]', exact_text: 'none')
     end
 
+    it "renders a subscribed inline child's write on the next cycle" do
+      host = live_mount('flash_host')
+      host.perform(:show)
+      host.subscribe_child('flash/saved')
+
+      host.perform(:retitle)
+
+      expect(host.rendered).to have_css('[data-testid="flash"]', exact_text: 'none')
+    end
+
     it 'renders a write to a shared variable on the next cycle' do
       board = live_mount('notice_board')
       board.perform(:save)

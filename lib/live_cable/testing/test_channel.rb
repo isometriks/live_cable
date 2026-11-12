@@ -26,12 +26,15 @@ module LiveCable
       # @param path [String, nil] The path and query of the page the component is on
       # @param connection [LiveCable::Testing::TestCableConnection, nil] One to
       #   share with another channel instead
-      def initialize(identifiers = {}, path: nil, connection: nil)
+      # @param render_state [LiveCable::Testing::RenderState, nil] applies each
+      #   _refresh sent, as the client does
+      def initialize(identifiers = {}, path: nil, connection: nil, render_state: nil)
         @params = ActiveSupport::HashWithIndifferentAccess.new(path:)
         @streams = {}
         @transmissions = []
         @refreshes = []
         @connection = connection || TestCableConnection.new(identifiers)
+        @render_state = render_state
       end
 
       # Records a copy, as the wire would, so a value changed in place after
@@ -42,7 +45,10 @@ module LiveCable
       def broadcast(data)
         data = data.deep_dup
         transmissions << data
-        refreshes << data[:_refresh] if data.key?(:_refresh)
+        return unless data.key?(:_refresh)
+
+        refreshes << data[:_refresh]
+        render_state&.queue(data[:_refresh])
       end
 
       def stream_from(name, coder: nil, &block)
@@ -73,6 +79,12 @@ module LiveCable
 
         callback.call(payload)
       end
+
+      private
+
+      # @return [LiveCable::Testing::RenderState, nil] What the client holds
+      #   for the component, which each _refresh sent updates
+      attr_reader :render_state
     end
   end
 end
