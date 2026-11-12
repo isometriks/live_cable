@@ -9,10 +9,15 @@ module LiveCable
       # Each socket render gets a fresh view, so a part that reads content another part provides needs both to run
       VIEW_FLOW_CALLS = %i[content_for content_for? provide].freeze
 
+      # @param identifier [String, nil] The template's short identifier
+      # @param virtual_path [String, nil]
+      # @param live_partials [LiveCable::Rendering::LivePartials::Inliner, nil]
+      #   The partials inlined into the template, checked for reads of its locals
       # rubocop:disable Lint/MissingSuper
-      def initialize(identifier = nil, virtual_path = nil)
+      def initialize(identifier = nil, virtual_path = nil, live_partials: nil)
         @identifier = identifier
         @virtual_path = virtual_path
+        @live_partials = live_partials
         @newline_pending = 0
         @parts = []
         @statics = {}
@@ -44,6 +49,9 @@ module LiveCable
       # @return [String, nil]
       attr_reader :virtual_path
 
+      # @return [LiveCable::Rendering::LivePartials::Inliner, nil]
+      attr_reader :live_partials
+
       # @return [Integer]
       attr_reader :newline_pending
 
@@ -67,6 +75,7 @@ module LiveCable
 
           # Earlier parts' locals are in scope, as they would be in one ERB method body
           parsed = Prism.parse(code, scopes: [accumulated_locals]).value
+          parsed.accept(LivePartials::ScopeCheck.new(live_partials.files, identifier)) if live_partials&.files&.any?
 
           visitor = DependencyVisitor.new
           visitor.visit(parsed)

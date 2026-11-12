@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'action_view/renderer/collection_renderer'
+
 module LiveCable
   module Rendering
     # Base class for partial renderers with common functionality
@@ -185,6 +187,42 @@ module LiveCable
       # @return [String]
       def __lc_capture(&)
         String.new(with_buffer(&))
+      end
+
+      # An inlined live partial (see LivePartials). Its block takes
+      # local_assigns and the locals as keywords.
+      #
+      # @param virtual_path [String] The partial's virtual path, for t('.key')
+      # @param locals [Hash{Symbol=>Object}] The locals passed at the call site
+      # @yield [local_assigns, **locals] The partial's code
+      # @return [Object] What the block returns
+      def __lc_partial(virtual_path, locals)
+        @view_context.with_live_cable_virtual_path(virtual_path) { yield(locals, **locals) }
+      end
+
+      # A live partial rendered with collection:, once per item.
+      #
+      # @param virtual_path [String] The partial's virtual path, for t('.key')
+      # @param collection [Enumerable, Object] The items
+      # @param as [Symbol] The local each item is bound to
+      # @param locals [Hash{Symbol=>Object}] The locals passed at the call site
+      # @param implicit [Array<Symbol>] The counter and iteration locals the partial takes
+      # @yield [local_assigns, **locals] The partial's code, once per item
+      # @return [nil]
+      def __lc_partial_collection(virtual_path, collection, as, locals, implicit)
+        items = collection.respond_to?(:to_ary) ? collection.to_ary : Array(collection)
+        iteration = ActionView::PartialIteration.new(items.size)
+
+        items.each do |item|
+          assigns = locals.merge(as => item)
+          assigns[:"#{as}_counter"] = iteration.index if implicit.include?(:"#{as}_counter")
+          assigns[:"#{as}_iteration"] = iteration if implicit.include?(:"#{as}_iteration")
+
+          @view_context.with_live_cable_virtual_path(virtual_path) { yield(assigns, **assigns) }
+          iteration.iterate!
+        end
+
+        nil
       end
 
       def store_local(name, value)
