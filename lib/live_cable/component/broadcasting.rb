@@ -53,7 +53,7 @@ module LiveCable
       def broadcast_render(subscribed: false)
         sent = false
 
-        run_callbacks :render do
+        run_render_callbacks do
           result = render
 
           # Leaves the reply unclaimed, so the message is answered with an _ack

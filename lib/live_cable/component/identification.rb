@@ -20,8 +20,10 @@ module LiveCable
         end
       end
 
+      # @return [String] identifies the component on its connection; built once, as it's read on every render
       def live_id
-        self.class.component_id(id)
+        # Public and lazy, against the reader rule: set in initialize, it would fail for an unnamed component class
+        @live_id ||= self.class.component_id(id).freeze
       end
     end
   end

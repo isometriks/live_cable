@@ -21,7 +21,7 @@ module LiveCableHelper
 
       # A connected root runs its render callbacks in broadcast_render
       if component.live_connection && !context.root?
-        component.run_callbacks(:render) { value = yield }
+        component.run_render_callbacks { value = yield }
       else
         value = yield
       end

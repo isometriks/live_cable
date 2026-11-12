@@ -1,0 +1,9 @@
+<div>
+  <h1><%= title %></h1>
+  <% if visible %>
+    <p><%= title %></p>
+    <%= live('flash', id: 'saved', message: 'Saved') %>
+    <%= live('plain_flash', id: 'saved', message: 'Saved') %>
+    <%= live('notice_board', id: 'notices') %>
+  <% end %>
+</div>
