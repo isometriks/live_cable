@@ -1,0 +1,11 @@
+<div>
+  <button live-action="toggle">Compose</button>
+  <% if composing %>
+    <form data-testid="composer"><input id="message_body"></form>
+  <% end %>
+  <ul live-stream="messages">
+    <%= live_stream_for :messages do |id| %>
+      <li><form><input id="message_body" value="Message <%= id %>"></form></li>
+    <% end %>
+  </ul>
+</div>

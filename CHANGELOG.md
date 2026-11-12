@@ -35,21 +35,25 @@ turns a 0.7 page away.
 - **Components can stream a collection: add, update and remove single rows
   without re-rendering, re-sending or keeping the list on the server.**
   `stream :messages, ->(chat) { ... }` declares one, with `dom_id:` for a
-  row's key and `limit:` for the most rows the page keeps, and a template
-  renders it with `<%= live_stream_for :messages do |message| %>` inside an
-  element with `live-stream="messages"`. `stream_insert` (at the end or the
-  start), `stream_update`, `stream_delete` and `stream_reset` queue changes
-  for the next render that reaches the page. They raise, naming the fix, on
-  the prerender, after a disconnect, while rendering and outside the
-  connection's lock. `live_update { ... }` runs a block under that lock and
-  sends what it changed, for code on threads of your own. A render that only
-  carries row ops runs none of the template's code, and the server keeps no
-  rows between renders. On the page, such a frame changes only the rows it
-  names, in the stream's container, without rebuilding or morphing the
-  component, and `limit:` trims the rows the page keeps. Outside production,
-  `config.verify_stream_items` raises for a declared stream the template
-  doesn't render and for a row whose own `id` isn't its key. See
-  [Collection Streams](https://livecable.io/guide/collection-streams).
+  row's key, `limit:` for the most rows the page keeps and `keep: :first` for
+  a stream shown newest first, and a template renders it with `<%=
+  live_stream_for :messages do |message| %>` inside an element with
+  `live-stream="messages"`. `stream_insert` (at the end or the start),
+  `stream_update`, `stream_delete` and `stream_reset` queue changes for the
+  next render that reaches the page. They raise, naming the fix, on the
+  prerender, after a disconnect, while rendering and outside the connection's
+  lock. `live_update { ... }` runs a block under that lock and sends what it
+  changed, also when the block raises or is left early, for code on threads of
+  your own. A render that only carries row ops runs none of the template's
+  code, and the server keeps no rows between renders. On the page, such a
+  frame changes only the rows it names, in the stream's container, without
+  rebuilding or morphing the component, and `limit:` trims the rows the page
+  keeps. A frame that changes other markup too morphs the rest of the
+  component around the container and still touches only the rows it names.
+  Outside production, `config.verify_stream_items` raises for a declared
+  stream the template doesn't render and for a row whose own `id` isn't its
+  key. See [Collection
+  Streams](https://livecable.io/guide/collection-streams).
 - **`LiveCable::Testing` can read a collection stream as the page holds it.**
   `stream_ids(:messages)` returns the keys of its rows in order, and
   `stream_ops(:messages)` the row ops sent since the last `clear_broadcasts`.

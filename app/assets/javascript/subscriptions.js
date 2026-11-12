@@ -22,7 +22,7 @@ import { createConsumer } from "@rails/actioncable"
 import morphdom from "morphdom"
 import DOM from "@isometriks/live_cable/dom"
 import { applyPart, renderParts } from "@isometriks/live_cable/tree"
-import { builtRows, nodeAt, patchRows, rowOpLoops } from "@isometriks/live_cable/rows"
+import { builtRows, heldContainer, heldStreams, nodeAt, patchRows, rowOpLoops } from "@isometriks/live_cable/rows"
 
 const consumer = createConsumer()
 
@@ -915,14 +915,36 @@ class ComponentState {
   /**
    * Create a DOM element from stored state.
    * @param {Object} refresh - Optional refresh data to update state
+   * @param {Set<string>} [skip] - Streams whose rows to leave out
    * @returns {HTMLElement}
    */
-  createRefresh(refresh) {
+  createRefresh(refresh, skip) {
     if (refresh) {
       this.#apply(refresh)
     }
 
-    return this.#buildRefreshDOM(this.#html(this.#lastTemplate || 'default'))
+    return this.#buildRefreshDOM(this.#html(this.#lastTemplate || 'default', skip))
+  }
+
+  /**
+   * The streams of the last template a refresh leaves in place, before it
+   * is applied; with no refresh, all of them.
+   * @param {Object|null} refresh
+   * @returns {Array<{path: number[], before: Object, ops: Array|null, around: string[]}>}
+   */
+  heldStreams(refresh) {
+    const tid = refresh?.['h'] || this.#lastTemplate
+    const stored = this.#partsByTemplate[tid]
+
+    return stored && tid === this.#lastTemplate ? heldStreams(stored, refresh?.['p'] ?? null, this.statics) : []
+  }
+
+  /**
+   * @param {number[]} path
+   * @returns {Object} The node held at the path in the last template
+   */
+  nodeAt(path) {
+    return nodeAt(this.#partsByTemplate[this.#lastTemplate], path)
   }
 
   /**
@@ -990,11 +1012,12 @@ class ComponentState {
 
   /**
    * @param {string} tid - Template ID
+   * @param {Set<string>} [skip] - Streams whose rows to leave out
    * @returns {string} The template's HTML from the parts held for it
    * @private
    */
-  #html(tid) {
-    return renderParts(this.#partsByTemplate[tid], this.#staticsByTemplate[tid] ?? {})
+  #html(tid, skip) {
+    return renderParts(this.#partsByTemplate[tid], this.#staticsByTemplate[tid] ?? {}, skip)
   }
 
   /**
@@ -1078,6 +1101,8 @@ class Subscription {
   #closed = false
   /** @type {Element[]} - The kept children of the last refresh built */
   #keptChildren = []
+  /** @type {WeakMap<Element, Object>} - The stream node each container last showed in full */
+  #syncedStreams = new WeakMap()
   /**
    * Creates a new subscription to a LiveCable component.
    *
@@ -1580,7 +1605,10 @@ class Subscription {
     const stillLoading = this.#controller.isLoading
     const childResults = refresh?.c || {}
     const sentValues = this.#sentValues
-    const morphing = { rootElement, stillLoading, childResults, legacy, focused, awaiting, sent, answered, sentValues }
+    const stale = new Set()
+    const morphing = {
+      rootElement, stillLoading, childResults, legacy, focused, awaiting, sent, answered, sentValues, stale, reply,
+    }
 
     // What waited on this reply skipped the renders that came meanwhile, and
     // only a rebuild catches it up
@@ -1602,19 +1630,25 @@ class Subscription {
         noteShown(rootElement, this.#componentState)
       }
 
+      this.#recordStreams(morphing)
       return
     }
 
-    // Children the rows built took their renders, and are built from those
-    const children = Object.fromEntries(Object.entries(childResults).filter(([liveId]) => !consumed.has(liveId)))
+    if (!(refresh && !loops && !missed && this.#morphAroundStreams(refresh, morphing))) {
+      // Children the rows built took their renders, and are built from those
+      const children = Object.fromEntries(Object.entries(childResults).filter(([liveId]) => !consumed.has(liveId)))
 
-    this.#morph(this.#buildRefreshDOM(loops ? null : refresh, true, answered, children), morphing)
+      this.#morph(this.#buildRefreshDOM(loops ? null : refresh, true, answered, children), morphing)
+    }
+
     // morphdom moves the rows it keeps past a new one, which takes focus from what they hold
     restoreFocus(focused, selection)
 
     if (!rootElement.hasAttribute('live-ignore')) {
       noteShown(rootElement, this.#componentState)
     }
+
+    this.#recordStreams(morphing)
   }
 
   /**
@@ -1622,19 +1656,109 @@ class Subscription {
    * without kept children if the morph placed one of their stand-ins.
    * @param {HTMLElement} refreshDOM
    * @param {Object} morphing - What #morphOptions needs
+   * @param {Object} [options] - morphdom options, #morphOptions' by default
    * @private
    */
-  #morph(refreshDOM, morphing) {
+  #morph(refreshDOM, morphing, options = this.#morphOptions(morphing)) {
     const kept = this.#keptChildren
 
     if (morphing.stillLoading) {
       refreshDOM.setAttribute('live-loading', '')
     }
 
-    morphdom(morphing.rootElement, refreshDOM, this.#morphOptions(morphing))
+    morphdom(morphing.rootElement, refreshDOM, options)
 
     if (kept.some(child => child.isConnected)) {
       this.#morph(this.#buildRefreshDOM(null, false), morphing)
+    }
+  }
+
+  /**
+   * Morph a refresh that changes more than rows with the containers of the
+   * streams it leaves in place kept out of the morph, then apply their row
+   * ops to the rows alone. A reply then settles the fields in those rows as
+   * it does after a frame of row ops alone.
+   * @param {Object} refresh
+   * @param {Object} morphing - What #morphOptions needs
+   * @returns {boolean} Whether it took the refresh; false means nothing changed
+   * @private
+   */
+  #morphAroundStreams(refresh, morphing) {
+    const { rootElement, answered, childResults } = morphing
+    const kept = new Map()
+
+    for (const stream of this.#componentState.heldStreams(refresh)) {
+      const container = heldContainer(rootElement, stream.before)
+
+      if (container && this.#syncedStreams.get(container) === stream.before) {
+        kept.set(stream.before.st, { ...stream, container })
+      }
+    }
+
+    if (kept.size === 0) {
+      return false
+    }
+
+    const refreshDOM = this.#buildRefreshDOM(refresh, true, answered, childResults, new Set(kept.keys()))
+    const ownContainer = (element) => {
+      const name = element.getAttribute?.('live-stream')
+      const owner = name && kept.has(name) && element.closest('[data-live-id-value]')
+
+      return owner && (owner === rootElement || owner === refreshDOM) ? name : null
+    }
+
+    const options = this.#morphOptions(morphing)
+    const { getNodeKey, onBeforeElChildrenUpdated } = options
+    const matched = new Set()
+
+    const containers = Array.from(kept.values(), ({ container }) => container)
+    const inKeptRow = (node) => containers.some(container => container !== node && container.contains(node))
+
+    // Keyed, a container can't be matched by position to another element.
+    // Its rows get no key, or one the rest of the page repeats would move them out.
+    options.getNodeKey = (node) => inKeptRow(node)
+      ? undefined
+      : getNodeKey(node) ?? (ownContainer(node) && `live-stream:${ownContainer(node)}`)
+    options.onBeforeElChildrenUpdated = (fromEl, toEl) => {
+      const name = ownContainer(toEl)
+
+      if (name && kept.get(name).container === fromEl) {
+        matched.add(name)
+        return false
+      }
+
+      return onBeforeElChildrenUpdated(fromEl, toEl)
+    }
+
+    this.#morph(refreshDOM, morphing, options)
+
+    const loops = Array.from(kept.values()).filter(({ ops }) => ops)
+      .map(({ path, before, ops, around }) => ({ path, before, ops, around, after: this.#componentState.nodeAt(path) }))
+
+    if (matched.size !== kept.size || (loops.length > 0 && !this.#patchRows(loops, morphing, new Set()))) {
+      this.#morph(this.#buildRefreshDOM(null, true, answered, {}), morphing)
+    } else if (morphing.reply && !morphing.stillLoading) {
+      this.#settleFields(morphing, containers)
+    }
+
+    return true
+  }
+
+  /**
+   * Note which stream containers show their rows as held, for the next
+   * refresh to leave alone.
+   * @param {Object} morphing
+   * @private
+   */
+  #recordStreams({ rootElement, stale }) {
+    for (const { before } of this.#componentState.heldStreams(null)) {
+      const container = heldContainer(rootElement, before)
+
+      if (container && stale.has(container)) {
+        this.#syncedStreams.delete(container)
+      } else if (container) {
+        this.#syncedStreams.set(container, before)
+      }
     }
   }
 
@@ -1676,13 +1800,20 @@ class Subscription {
    * component would. Their markup is what the page already holds, so each
    * field whose state has left its markup is morphed into its own markup.
    * @param {Object} morphing - What #morphOptions needs
+   * @param {Element[]} [within] - Only these and the fields inside them, the whole component's by default
    * @private
    */
-  #settleFields(morphing) {
+  #settleFields(morphing, within = [morphing.rootElement]) {
     const { rootElement, answered } = morphing
     let options = null
 
-    for (const field of rootElement.querySelectorAll('input, textarea, select')) {
+    const fields = 'input, textarea, select'
+
+    for (const field of within.flatMap(element => [element, ...element.querySelectorAll(fields)])) {
+      if (!field.matches(fields)) {
+        continue
+      }
+
       if (isHiddenInput(field)) {
         const rendered = renderedHidden.get(field)
 
@@ -1701,7 +1832,7 @@ class Subscription {
    * @returns {Object} morphdom options that keep what the page must keep
    * @private
    */
-  #morphOptions({ rootElement, stillLoading, childResults, legacy, focused, awaiting, sent, answered = new Set(), sentValues }) {
+  #morphOptions({ rootElement, stillLoading, childResults, legacy, focused, awaiting, sent, answered = new Set(), sentValues, stale = new Set() }) {
     let keepFocusedValue = false
     const keepEdited = new Set()
 
@@ -1728,9 +1859,16 @@ class Subscription {
 
         // Keep elements that are still awaiting a server response untouched, and
         // fields tied to such a form with form= (the root is handled above so the
-        // rest of the tree still morphs)
+        // rest of the tree still morphs). A stream row that keeps one is no
+        // longer the row the client holds.
         if (stillLoading && fromEl !== rootElement &&
           (fromEl.hasAttribute('live-loading') || formOf(fromEl)?.hasAttribute('live-loading'))) {
+          const container = fromEl.closest('[live-stream]')
+
+          if (container) {
+            stale.add(container)
+          }
+
           return false
         }
 
@@ -1830,11 +1968,12 @@ class Subscription {
    * @param {boolean} [keep] - Whether children the page shows as they are may be kept
    * @param {Set<Element>} [answered]
    * @param {Object} [childResults] - Child results by live id, the refresh's by default
+   * @param {Set<string>} [skip] - Streams whose rows to leave out
    * @returns {HTMLElement}
    * @private
    */
-  #buildRefreshDOM(refresh, keep = true, answered = new Set(), childResults = refresh?.c || {}) {
-    const rootNode = this.#componentState.createRefresh(refresh)
+  #buildRefreshDOM(refresh, keep = true, answered = new Set(), childResults = refresh?.c || {}, skip = undefined) {
+    const rootNode = this.#componentState.createRefresh(refresh, skip)
     noteShown(rootNode, this.#componentState)
     this.#keptChildren = []
 
