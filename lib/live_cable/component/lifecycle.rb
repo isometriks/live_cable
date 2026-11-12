@@ -93,11 +93,28 @@ module LiveCable
       end
 
       def method_missing(method_name, *, &)
-        if channel.nil? || channel.connection.identifiers.exclude?(method_name)
+        if channel.nil?
+          raise_missing_identifier(method_name) if ActionCable.server.connection_identifiers.include?(method_name)
+
           return super
         end
+        return super if channel.connection.identifiers.exclude?(method_name)
 
         channel.connection.public_send(method_name, *, &)
+      end
+
+      private
+
+      # @param name [Symbol] An identifier of the ActionCable connection
+      # @raise [NameError] always
+      # @return [void]
+      def raise_missing_identifier(name)
+        component = self.class.name
+        message = "#{component}##{name} is an identifier of the ActionCable connection, and #{component} isn't " \
+                  'subscribed: it is rendering for the page load, its parent is rendering it before it ' \
+                  'subscribes, or it has disconnected. Read it in `after_connect`, or pass what it is needed for ' \
+                  'as a default'
+        raise NameError.new(message, name, receiver: self)
       end
     end
   end
