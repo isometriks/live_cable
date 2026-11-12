@@ -1401,6 +1401,43 @@ describe('SubscriptionManager', () => {
       expect(button('2').textContent).toBe('▲ 2')
     })
 
+    it('ends live-disable-with outside the rows on a reply that only patches rows', () => {
+      const { element, handlers, send } = mount(loop('1'), {
+        open: '<button live-disable-with="Adding...">Add</button><ul>\n  ', loading: true,
+      })
+      const button = element.querySelector('button')
+      const list = element.querySelector('ul')
+      list.setAttribute('data-touched', '')
+      send(button)
+      expect(button.disabled).toBe(true)
+
+      handlers.received({ _refresh: { h: 'rows', p: [null, { o: [['a', '2', ['2', 'Row 2']]] }, null] }, _reply: true })
+
+      expect(keysOf(list)).toEqual(['1', '2'])
+      expect(list.hasAttribute('data-touched')).toBe(true)
+      expect(button.disabled).toBe(false)
+      expect(button.textContent).toBe('Add')
+      expect(button.hasAttribute('live-disabled')).toBe(false)
+    })
+
+    it('ends live-disable-with in a row a render patched while it waited with what the server rendered', () => {
+      const buttons = { 0: ['<li live-key="', '"><button live-disable-with="Voting...">▲ ', '</button></li>'] }
+      const node = { t: 0, r: [['1', '1'], ['2', '1']], k: ['1', '2'] }
+      const { handlers, list, send } = mount(node, { statics: buttons, loading: true })
+      const button = (key) => list.querySelector(`[live-key="${key}"] button`)
+      send(button('1'))
+
+      handlers.received({ _refresh: { h: 'rows', p: [null, { o: [['u', '1', { 1: '2' }]] }, null] }, _reply: false })
+      expect(button('1').textContent).toBe('Voting...')
+
+      handlers.received({ _refresh: { h: 'rows', p: [null, { o: [['u', '2', { 1: '2' }]] }, null] }, _reply: true })
+
+      expect(button('1').disabled).toBe(false)
+      expect(button('1').textContent).toBe('▲ 2')
+      expect(button('1').hasAttribute('live-disabled')).toBe(false)
+      expect(button('2').textContent).toBe('▲ 2')
+    })
+
     it('rebuilds and morphs when the page no longer shows the rows it holds', () => {
       const { handlers, list } = mount(loop('1', '2', '3'))
       list.querySelector('[live-key="2"]').remove()
