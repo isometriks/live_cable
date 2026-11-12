@@ -345,6 +345,24 @@ function parseField(field) {
 }
 
 /**
+ * Focus the element again if moving it, or a row around it, took its focus.
+ * @param {Element|null} focused - What had focus before the page changed
+ * @param {Array<number>|null} selection - Its selection then, for a typed field
+ */
+function restoreFocus(focused, selection) {
+  // An element that took focus as the page changed keeps it
+  if (!focused?.isConnected || (document.activeElement && document.activeElement !== document.body)) {
+    return
+  }
+
+  focused.focus({ preventScroll: true })
+
+  if (selection) {
+    focused.setSelectionRange(...selection)
+  }
+}
+
+/**
  * Whether the template renders a value for the field.
  * @param {HTMLInputElement|HTMLTextAreaElement} field
  * @returns {boolean}
@@ -1540,6 +1558,10 @@ class Subscription {
     // A focused field whose form or trigger awaits a reply takes its value,
     // unless that echoes what the field itself sent; read before the restore
     const focused = document.activeElement
+    // Number, date and the like have no selection to take
+    const selection = isTypedField(focused) && typeof focused.selectionStart === 'number'
+      ? [focused.selectionStart, focused.selectionEnd]
+      : null
     const awaiting = focused?.closest('[live-loading]:not([data-live-id-value])') ??
       (focused && formOf(focused)?.hasAttribute('live-loading') ? formOf(focused) : null)
     const sent = awaiting === focused ? this.#sentValues.get(focused.name) : undefined
@@ -1568,6 +1590,9 @@ class Subscription {
     const consumed = new Set()
 
     if (loops && this.#patchRows(loops, morphing, consumed)) {
+      // Moving a row takes focus from what it holds
+      restoreFocus(focused, selection)
+
       // What a morph of the whole component would have done besides the rows
       if (reply) {
         if (!stillLoading) {
@@ -1584,6 +1609,8 @@ class Subscription {
     const children = Object.fromEntries(Object.entries(childResults).filter(([liveId]) => !consumed.has(liveId)))
 
     this.#morph(this.#buildRefreshDOM(loops ? null : refresh, true, answered, children), morphing)
+    // morphdom moves the rows it keeps past a new one, which takes focus from what they hold
+    restoreFocus(focused, selection)
 
     if (!rootElement.hasAttribute('live-ignore')) {
       noteShown(rootElement, this.#componentState)
@@ -1622,13 +1649,9 @@ class Subscription {
    * @private
    */
   #patchRows(loops, morphing, consumed) {
-    const { rootElement, focused, childResults } = morphing
-    // Number, date and the like have no selection to take
-    const selection = isTypedField(focused) && typeof focused.selectionStart === 'number'
-      ? [focused.selectionStart, focused.selectionEnd]
-      : null
+    const { rootElement, childResults } = morphing
 
-    const patched = patchRows(rootElement, loops, this.#componentState.statics, {
+    return patchRows(rootElement, loops, this.#componentState.statics, {
       buildRow: (html, namespace) => {
         // A row that is only a child's placeholder becomes the child's element
         const holder = document.createDocumentFragment()
@@ -1646,17 +1669,6 @@ class Subscription {
       morphRow: (fromEl, toEl) => morphdom(fromEl, toEl, this.#morphOptions(morphing)),
       rendered: liveId => liveId in childResults,
     })
-
-    // Moving a row takes focus from what it holds
-    if (patched && focused?.isConnected && document.activeElement !== focused) {
-      focused.focus({ preventScroll: true })
-
-      if (selection) {
-        focused.setSelectionRange(...selection)
-      }
-    }
-
-    return patched
   }
 
   /**
