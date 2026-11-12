@@ -149,10 +149,18 @@ The page is first rendered over plain HTTP, before any component has connected, 
 for that render. A value derived in `before_render` shows its initial value in the prerendered HTML until the
 component connects and renders again.
 
-Connection identifiers such as `current_user` aren't there either: the page load isn't a socket. Initial values,
-`reactive_query` lambdas and blocks, and component methods the template calls run for the page load too, so they must
-not read one; read it in `after_connect`, or pass what they need as a default. A bare `current_user` in the template
-still works on the page load, because it falls through to the view's own helper.
+Connection identifiers such as `current_user` aren't there either: the page load isn't a socket, and reading one
+on the component raises a `LiveCable::Error` that says so. Initial values, `reactive_query` lambdas and blocks,
+collection stream lambdas, and component methods the template calls run for the page load too, so they must not read
+one; read it in `after_connect`, pass what they need as a default, or check `subscribed?` and read the value another
+way on the page load:
+
+```ruby
+def viewer = subscribed? ? current_user : Current.user
+```
+
+A bare `current_user` in the template still works on the page load, because it falls through to the view's own
+helper.
 
 ### When a Component is Unsubscribed
 
