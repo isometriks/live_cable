@@ -40,16 +40,28 @@ module LiveCable
       # @param options [Hash] Herb's compiler options
       # @param structured [Boolean] Whether top-level control blocks compile
       #   to nodes rather than HTML strings; specs turn it off to check both render the same HTML
-      def initialize(engine, options = {}, structured: true)
+      # @param live_partials [LivePartials::Inliner, nil] Inlines the live
+      #   partials this file renders; nil compiles renders as plain calls
+      def initialize(engine, options = {}, structured: true, live_partials: nil)
         super(engine, options)
 
         @structured = structured
+        @live_partials = live_partials
         @opaque_depth = 0
         @next_tag = nil
         @scope_count = 0
         @in_subsequent = false
         @output_seen = false
         @built_tree = nil
+      end
+
+      # @param node [Herb::AST::ERBContentNode]
+      # @return [void]
+      def visit_erb_content_node(node)
+        site = live_partials&.site_for(node)
+        return super unless site
+
+        inline_partial(node, site)
       end
 
       # Sentinel tokens carry a "\n" value so herb's whitespace helpers
@@ -60,6 +72,7 @@ module LiveCable
       # @yield Visits the node's body, inside its tags
       # @return [void]
       def visit_erb_control_node(node, &block)
+        live_partials&.check!(node) if node.content
         tag = next_tag
         self.next_tag = nil
 
@@ -71,7 +84,11 @@ module LiveCable
         @tokens << [:block_end, "\n"]
       end
 
+      # @param node [Herb::AST::ERBBlockNode]
+      # @return [void]
       def visit_erb_block_node(node)
+        live_partials&.check!(node)
+
         if !structuring?
           wrap_block { super }
         elsif iteration?(node)
@@ -265,6 +282,15 @@ module LiveCable
         optimized_tokens
       end
 
+      protected
+
+      # @return [Integer] How many opaque constructs enclose the node being visited
+      attr_accessor :opaque_depth
+
+      # @return [Integer] The scope ids handed out so far, unique across the
+      #   template and every partial in it
+      attr_accessor :scope_count
+
       private
 
       # @return [LiveCable::Rendering::Renderer]
@@ -276,15 +302,12 @@ module LiveCable
       # @return [Boolean]
       attr_reader :structured
 
-      # @return [Integer] How many opaque constructs enclose the node being visited
-      attr_accessor :opaque_depth
+      # @return [LiveCable::Rendering::LivePartials::Inliner, nil]
+      attr_reader :live_partials
 
       # @return [LiveCable::Rendering::TreeBuilder::Structure, nil] The tag for
       #   the code token the next control node emits
       attr_accessor :next_tag
-
-      # @return [Integer] The scope ids handed out so far
-      attr_accessor :scope_count
 
       # @return [Boolean] Whether the next if node is an elsif
       attr_accessor :in_subsequent
@@ -295,6 +318,89 @@ module LiveCable
       # @return [Array(String, Hash{Integer=>Array<String>}), nil] The tree
       #   the last structured block built
       attr_accessor :built_tree
+
+      # Copies a live partial's tokens in place of the <%= render %> tag, inside
+      # a block that yields once (see LivePartials). The partial compiles on its
+      # own first, as Rails would compile it, so its whitespace is its own.
+      #
+      # Inside a control block its markup joins the block's tree; at the top of
+      # the template it becomes a tree of its own, or a collection's loop.
+      #
+      # @param node [Herb::AST::ERBContentNode] The <%= render %> tag
+      # @param site [LiveCable::Rendering::LivePartials::Site]
+      # @return [void]
+      def inline_partial(node, site)
+        # What Herb does before an output tag; these ivars are Herb's
+        if @trim_next_whitespace && @pending_leading_whitespace
+          restore_pending_leading_whitespace!
+          @pending_leading_whitespace = nil
+          @trim_next_whitespace = false
+          @last_trim_consumed_newline = false
+        end
+
+        opening, closing = partial_structure(site)
+
+        nested = self.class.new(engine, { escape: }, structured:, live_partials: live_partials.nested(site.file))
+        nested.opaque_depth = opaque_depth
+        nested.scope_count = scope_count
+        site.file.ast.accept(nested)
+        self.scope_count = nested.scope_count
+
+        tokens << [:block_start, "\n"]
+        tokens << [:code, site.opening, opening || current_context]
+        tokens.concat(nested.tokens)
+        tokens << [:code, site.closing, closing || current_context]
+        tokens << [:block_end, "\n", :partial_end]
+
+        @last_trim_consumed_newline = false
+        @trim_next_whitespace = true if right_trim?(node)
+      end
+
+      # @param site [LiveCable::Rendering::LivePartials::Site]
+      # @return [Array(Structure, Structure), nil] The tags for the partial's
+      #   opening and closing code, or nil when not structuring
+      def partial_structure(site)
+        return unless structuring?
+
+        if site.collection?
+          key = key_code_for(partial_body(site.file), [site.as])
+          [Structure.new([[:loop_open, next_scope_id, key]]), Structure.new([[:loop_close]])]
+        else
+          [Structure.new([[:partial_open, next_scope_id]]), Structure.new([[:partial_close]])]
+        end
+      end
+
+      # @param file [LiveCable::Rendering::LivePartials::PartialFile]
+      # @return [Array<Herb::AST::Node>] The partial's top-level nodes, without comments
+      def partial_body(file)
+        file.ast.children.reject do |child|
+          child.is_a?(Herb::AST::ERBContentNode) && child.tag_opening.value.start_with?('<%#')
+        end
+      end
+
+      # After a live partial, Herb's whitespace rules see an output tag, not
+      # the line break its sentinel token carries. Like the next method, it
+      # reads Herb's own ivar, which has no reader.
+      #
+      # @return [Boolean]
+      def at_line_start?
+        return @last_trim_consumed_newline if partial_end?(tokens.last)
+
+        super
+      end
+
+      # @return [Boolean]
+      def preceding_token_ends_with_newline?
+        return @last_trim_consumed_newline if tokens.length >= 2 && partial_end?(tokens[-2])
+
+        super
+      end
+
+      # @param token [Array, nil]
+      # @return [Boolean]
+      def partial_end?(token)
+        token && token[0] == :block_end && token[2] == :partial_end
+      end
 
       # @return [Boolean]
       def structuring?
@@ -355,7 +461,7 @@ module LiveCable
         first = block_tokens.find { |type, value| type != :text || !value.empty? }
         return false unless first && first[0] == :code && first[2].is_a?(Structure)
 
-        %i[cond_open loop_open].include?(first[2].ops.first.first)
+        %i[cond_open loop_open partial_open].include?(first[2].ops.first.first)
       end
 
       # @param token_list [Array<Array>]
