@@ -24,7 +24,6 @@ module LiveCable
       attr_reader :streams
 
       # @param parts [Array<Array(Symbol, String)>] Each part's type and code
-      # @param metadata [Array<Hash, nil>] Each part's dependencies
       # @param identifier [String, nil] The template's file
       # @param virtual_path [String, nil]
       # @param template [ActionView::Template, nil]
@@ -33,10 +32,9 @@ module LiveCable
       #   inlined into it, as the parts' line marks number them (see LineMap)
       # @param streams [Hash{Symbol=>Hash}] Each collection stream's compiled
       #   metadata, with its row's parameter and code (see Renderer)
-      def initialize(parts, metadata, identifier, virtual_path = nil, template = nil, statics = {}, files = [],
+      def initialize(parts, identifier, virtual_path = nil, template = nil, statics = {}, files = [],
                      streams = {})
         @parts = parts
-        @metadata = metadata
         @identifier = identifier
         @virtual_path = virtual_path
         @template = template
@@ -47,15 +45,18 @@ module LiveCable
             **stream.slice(:part, :path, :scope, :user_id_code, :key_id))]
         end.freeze
         @rows = streams.values.to_h { |stream| [stream[:scope], stream] }
-        @renderer_class = build_renderer_class
+        @renderer_classes = Concurrent::Map.new
       end
 
       # @param component [LiveCable::Component]
       # @param view_context [ActionView::Base]
+      # @param local_assigns [Hash{Symbol=>Object}] The template's locals, which
+      #   are Ruby locals in every part that names them
       # @param render_context [LiveCable::RenderContext, nil] The component's, for its collection streams
       # @return [PartialRenderer]
-      def for_component(component, view_context, render_context: nil)
-        renderer_class.new(component, parts, view_context, virtual_path, template, render_context:)
+      def for_component(component, view_context, local_assigns: {}, render_context: nil)
+        renderer_class(local_assigns.keys - [:component]).new(component, parts, view_context, virtual_path, template,
+          local_assigns:, render_context:)
       end
 
       # Points the error's frames in this template's part methods at the
@@ -80,9 +81,6 @@ module LiveCable
       # @return [Array]
       attr_reader :parts
 
-      # @return [Array]
-      attr_reader :metadata
-
       # @return [String]
       attr_reader :identifier
 
@@ -91,9 +89,6 @@ module LiveCable
 
       # @return [ActionView::Template, nil]
       attr_reader :template
-
-      # @return [Class<PartialRenderer>]
-      attr_reader :renderer_class
 
       # @return [Array<String>]
       attr_reader :files
@@ -111,10 +106,22 @@ module LiveCable
         @line_map ||= LineMap.new(parts, files, path, rows.transform_values { |row| row[:code] })
       end
 
+      # @return [Concurrent::Map{Array<Symbol>=>Class<PartialRenderer>}]
+      attr_reader :renderer_classes
+
+      # @param locals [Array<Symbol>]
       # @return [Class<PartialRenderer>]
-      def build_renderer_class
+      def renderer_class(locals)
+        renderer_classes.fetch(locals) do
+          renderer_classes.compute_if_absent(locals.dup.freeze) { build_renderer_class(locals) }
+        end
+      end
+
+      # @param locals [Array<Symbol>]
+      # @return [Class<PartialRenderer>]
+      def build_renderer_class(locals)
         partial = self
-        metadata = self.metadata
+        metadata = Renderer.part_metadata(parts, locals | [:local_assigns])
         streams = self.streams
         rows = self.rows
         path = self.path
@@ -167,8 +174,8 @@ module LiveCable
                            SKIP_CHECK
                          end
 
-            # Earlier parts' locals become Ruby locals in this part's method, as
-            # they would be in one ERB method body.
+            # The template's locals and earlier parts' locals become Ruby locals
+            # in this part's method, as they would be in one ERB method body.
             local_init_code = local_dependencies.map { |dep| "#{dep} = @locals[:#{dep}]" }.join("\n")
 
             # A tree part's code returns its node rather than writing to the
