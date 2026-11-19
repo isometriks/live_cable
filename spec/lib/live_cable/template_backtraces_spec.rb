@@ -82,8 +82,10 @@ RSpec.describe 'Backtraces of errors raised in a .live.erb template' do
     source = "<div>\n  <p>x</p>\n  <%= foo(1, %>\n</div>\n"
     broken = ActionView::Template.new(source, identifier, LiveCable::Rendering::Handler,
       locals: [], format: :html, virtual_path: 'live/broken')
+    view = ApplicationController.new.view_context
+    partial = broken.render(view, {})
 
-    expect { broken.render(ApplicationController.new.view_context, {}) }.to raise_error(SyntaxError) do |error|
+    expect { partial.for_component(Live::LpBoom.new('page'), view) }.to raise_error(SyntaxError) do |error|
       expect(error.message).to start_with("#{identifier}:3: ")
     end
   end
