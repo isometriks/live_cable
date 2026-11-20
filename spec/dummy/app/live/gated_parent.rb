@@ -6,10 +6,14 @@ module Live
     reactive :show, -> { true }
     reactive :label, -> { 'a' }
 
-    actions :unlock, :relabel, :toggle
+    actions :unlock, :lock, :relabel, :toggle
 
     def unlock
       self.open = true
+    end
+
+    def lock
+      self.open = false
     end
 
     def relabel
