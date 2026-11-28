@@ -15,8 +15,13 @@ jobs:
       checks: write
 
     strategy:
+      fail-fast: false
       matrix:
         ruby-version: ['3.4']
+        gemfile: ['Gemfile', 'gemfiles/rails_7_1.gemfile', 'gemfiles/rails_7_2.gemfile']
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/${{ matrix.gemfile }}
 
     steps:
     - uses: actions/checkout@v7
@@ -27,10 +32,15 @@ jobs:
         ruby-version: ${{ matrix.ruby-version }}
         bundler-cache: true
 
+    # Capybara 3.40's reset! sends Storage.clearDataForOrigin with origin '*', which
+    # Chrome 158 rejects (teamcapybara/capybara#2865). Back to stable once a
+    # Capybara release handles it.
     - name: Set up Chrome
+      id: setup-chrome
       uses: browser-actions/setup-chrome@v2
       with:
-        chrome-version: stable
+        chrome-version: 157
+        install-chromedriver: true
 
     # The dummy app serves morphdom out of node_modules, so the system tests
     # cannot boot their JavaScript without this.
@@ -45,8 +55,11 @@ jobs:
 
     - name: Run tests
       run: bundle exec rspec
+      env:
+        SE_BROWSER_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
 
     - name: Check coverage
+      if: matrix.gemfile == 'Gemfile'
       uses: joshmfrankel/simplecov-check-action@main
       with:
         minimum_suite_coverage: 80
