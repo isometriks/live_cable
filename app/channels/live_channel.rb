@@ -21,8 +21,9 @@ class LiveChannel < ActionCable::Channel::Base
       # The client replaces a subscription, to send new defaults, by
       # unsubscribing first, but ActionCable may run the two out of order
       if component&.subscribed?
-        live_connection.disconnect_component(component)
+        replaced = component
         @component = nil
+        disconnect_replaced(replaced)
       end
 
       rendered = component.present?
@@ -98,6 +99,13 @@ class LiveChannel < ActionCable::Channel::Base
 
   # @return [LiveCable::Component, nil]
   attr_reader :component
+
+  # Its replacement is built even if this one fails to disconnect
+  def disconnect_replaced(replaced)
+    live_connection.disconnect_component(replaced)
+  rescue StandardError, ScriptError => error
+    Rails.error.report(error)
+  end
 
   def ensure_live_connection
     return if live_connection

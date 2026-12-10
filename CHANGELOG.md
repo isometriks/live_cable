@@ -469,6 +469,13 @@ block used to be an HTML string, and later renders send diffs of it; read
   Records are no longer wrapped: they are watched through their own write
   hooks, and one read from a reactive collection comes back as itself with the
   collection's observers attached.
+- **A component replaced with new defaults showed an error box instead of its
+  new render when the old one's disconnect callback raised.** (gem) The
+  client replaces a subscription by unsubscribing it and subscribing again,
+  and Action Cable can run the new subscribe first. That subscribe
+  disconnects the old component, and an error there went to the new
+  subscription as an `_error`, so it never built its component. The error is
+  now reported to `Rails.error` and the new component built.
 
 ## 0.5.1 - 2026-12-09
 
