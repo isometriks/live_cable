@@ -115,6 +115,11 @@ it, keeps the loading state on, and sends it once ActionCable has reconnected
 and the server has confirmed the component's subscription. Messages held this
 way go out in the order they were sent.
 
+ActionCable reopens a dropped socket at its connection monitor's next check,
+6 to 30 seconds later. When the server restarts, as on a deploy, it tells the
+client to come back, so LiveCable reopens the socket itself within about two
+seconds, at a random moment so that every open page doesn't return at once.
+
 While the socket is down the component's root carries
 `data-live-status-value="disconnected"`, so you can say so. The page as the
 server renders it carries `disconnected` too, until each component's

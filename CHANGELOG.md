@@ -232,6 +232,13 @@ block used to be an HTML string, and later renders send diffs of it; read
 
 ### Fixed
 
+- **Components sat at `disconnected` for 6 to 30 seconds after every server
+  restart.** (npm) A restart, such as a deploy, tells each socket to
+  reconnect, but ActionCable's client only closes it and leaves reopening to
+  its connection monitor's next poll. LiveCable now reopens the socket itself
+  half a second to two seconds after a `server_restart` disconnect, at a
+  random moment so open pages don't all return at once. Other drops still
+  reconnect on ActionCable's schedule.
 - **After a sign-in or sign-out visit, a component showed what it had last
   rendered for the previous user.** (npm) A component kept across the visit
   replayed its stored render into the new page's element, over the HTML the

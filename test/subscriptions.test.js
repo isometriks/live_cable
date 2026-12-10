@@ -236,6 +236,53 @@ describe('SubscriptionManager', () => {
     })
   })
 
+  describe('when the server restarts', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      cableConnection.open.mockClear()
+      cableConnection.reopen.mockClear()
+    })
+
+    afterEach(() => {
+      cableConnection.active = true
+      vi.useRealTimers()
+    })
+
+    function dropSocket(frame) {
+      subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(buildElement()))
+      if (frame) {
+        receiveFrame(frame)
+      }
+      cableConnection.active = false
+      createdSubscriptions.at(-1).handlers.disconnected({ willAttemptReconnect: true })
+    }
+
+    it('opens the socket again within two seconds instead of waiting on the connection monitor', () => {
+      dropSocket({ type: 'disconnect', reason: 'server_restart', reconnect: true })
+
+      vi.advanceTimersByTime(2000)
+
+      expect(cableConnection.open).toHaveBeenCalledOnce()
+    })
+
+    it("leaves a socket that dropped for any other reason to ActionCable's own reconnect", () => {
+      dropSocket(null)
+
+      vi.advanceTimersByTime(2000)
+
+      expect(cableConnection.open).not.toHaveBeenCalled()
+    })
+
+    it('leaves a socket ActionCable is already opening again alone', () => {
+      dropSocket({ type: 'disconnect', reason: 'server_restart', reconnect: true })
+      cableConnection.active = true
+
+      vi.advanceTimersByTime(2000)
+
+      expect(cableConnection.open).not.toHaveBeenCalled()
+    })
+  })
+
   describe('when a page says who it was rendered for', () => {
     function renderPageFor(identity) {
       document.head.querySelector('meta[name="live-cable-identity"]')?.remove()
