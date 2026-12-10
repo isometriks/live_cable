@@ -9,7 +9,7 @@ module LiveCable
         synchronize do
           reset_changeset
 
-          return unless data['messages'].present?
+          return unless data['messages'].present? && component.live_connection.equal?(self)
 
           @reply_to = component
           @carried = Set.new
@@ -18,6 +18,7 @@ module LiveCable
             @running_batch = true
             data['messages'].each do |message|
               action(component, message)
+              break unless component.live_connection.equal?(self)
             end
           ensure
             @running_batch = false
