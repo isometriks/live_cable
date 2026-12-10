@@ -24,6 +24,7 @@ class HomeController < ApplicationController
 
   def counter; end
   def comment_threads; end
+  def row_forms; end
   def children; end
   def table_rows; end
   def shelf; end

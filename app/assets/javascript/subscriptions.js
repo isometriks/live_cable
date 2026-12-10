@@ -640,7 +640,7 @@ class SubscriptionManager {
   #carriedOver(element) {
     const permanent = element.closest('[id][data-turbo-permanent]')
 
-    return Boolean(permanent && document.getElementById(permanent.id)?.hasAttribute('data-turbo-permanent'))
+    return Boolean(permanent && document.getElementById(permanent.getAttribute('id'))?.hasAttribute('data-turbo-permanent'))
   }
 
   /**
@@ -1590,7 +1590,7 @@ class Subscription {
 
         if (node.getAttribute) {
           const liveKey = node.getAttribute('live-key')
-          const id = node.getAttribute('id') || node.id
+          const id = node.getAttribute('id')
 
           if (liveKey) {
             return liveKey

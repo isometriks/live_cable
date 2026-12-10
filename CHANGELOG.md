@@ -478,6 +478,12 @@ block used to be an HTML string, and later renders send diffs of it; read
   now reported to `Rails.error` and the new component built.
 - **`npm view @isometriks/live_cable` showed no license or repository.**
   (npm) `package.json` now names the MIT license and the GitHub repository.
+- **Forms holding a field named `id` were duplicated or put in the wrong row
+  by a render.** (npm) Matching elements by id, the client read a form's `id`
+  property, which in a browser is the form's field named `id` when the form
+  has no `id` attribute of its own. Every such form got the same key, so
+  morphdom paired them wrongly. The client now reads the `id` attribute, and
+  does the same when checking for a Turbo permanent element.
 
 ## 0.5.1 - 2026-12-09
 
