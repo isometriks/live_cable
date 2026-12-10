@@ -248,7 +248,7 @@ module LiveCable
         # Sign the defaults so the client can't tamper with them on the round
         # trip and set non-writable reactive variables at subscribe time.
         unless live_connection
-          attributes['live-defaults'] = LiveCable::DefaultsSigner.sign(defaults, live_id)
+          attributes['live-defaults'] = LiveCable::DefaultsSigner.sign(defaults, self.class.component_string, id)
         end
 
         # Build a new string rather than mutating `html` in place with

@@ -38,7 +38,7 @@ class LiveChannel < ActionCable::Channel::Base
         # Defaults round-trip through the client, so verify the signed blob and
         # bind it to this live_id before trusting it - otherwise a tampered value
         # could set non-writable reactive variables at subscribe time.
-        component.defaults = LiveCable::DefaultsSigner.verify(params[:defaults], live_id)
+        component.defaults = LiveCable::DefaultsSigner.verify(params[:defaults], params[:component], params[:id])
         component.apply_defaults
       end
 

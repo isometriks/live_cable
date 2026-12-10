@@ -158,14 +158,14 @@ RSpec.describe LiveChannel, type: :channel do
     # Live::Counter marks only :step writable; :count is server-only
     it 'applies defaults the server signed for this component' do
       subscribe(component: 'counter', id: 'c1',
-        defaults: LiveCable::DefaultsSigner.sign({ count: 7 }, 'counter/c1'))
+        defaults: LiveCable::DefaultsSigner.sign({ count: 7 }, 'counter', 'c1'))
 
       expect(live_connection.get_component('counter/c1').count).to eq(7)
     end
 
     it 'lets an initial lambda read the signed defaults' do
       subscribe(component: 'default_reader', id: 'r1',
-        defaults: LiveCable::DefaultsSigner.sign({ owner_id: 7 }, 'default_reader/r1'))
+        defaults: LiveCable::DefaultsSigner.sign({ owner_id: 7 }, 'default_reader', 'r1'))
 
       expect(live_connection.get_component('default_reader/r1').user_id).to eq(7)
     end
@@ -178,7 +178,7 @@ RSpec.describe LiveChannel, type: :channel do
 
     it "ignores another component's signed defaults replayed onto this one" do
       subscribe(component: 'counter', id: 'c1',
-        defaults: LiveCable::DefaultsSigner.sign({ count: 999 }, 'counter/c2'))
+        defaults: LiveCable::DefaultsSigner.sign({ count: 999 }, 'counter', 'c2'))
 
       expect(live_connection.get_component('counter/c1').count).to eq(0)
     end
@@ -258,7 +258,7 @@ RSpec.describe LiveChannel, type: :channel do
     end
 
     it 'still builds a root with that id from the defaults its page signed' do
-      defaults = LiveCable::DefaultsSigner.sign({ count: 3 }, 'counter/shown')
+      defaults = LiveCable::DefaultsSigner.sign({ count: 3 }, 'counter', 'shown')
 
       root = { channel: 'LiveChannel', component: 'counter', id: 'shown', defaults: }
       subscriptions.add('identifier' => root.to_json)
@@ -318,12 +318,23 @@ RSpec.describe LiveChannel, type: :channel do
     end
   end
 
+  describe 'defaults signed for one component' do
+    it "aren't applied to another whose name and id join to the same live id" do
+      html = ApplicationController.render(inline: "<%= live('counter', id: 'deep/1', count: 999) %>")
+      blob = Capybara.string(html).find('[live-id]')['live-defaults']
+
+      subscribe(component: 'counter/deep', id: '1', defaults: blob)
+
+      expect(live_connection.get_component('counter/deep/1').count).to eq(0)
+    end
+  end
+
   describe 'replacing a subscription' do
     # A client re-subscribes a component whose defaults changed by
     # unsubscribing the old subscription and creating a new one
     def subscribe_with_count(count)
       subscribe(component: 'counter', id: 'c1',
-        defaults: LiveCable::DefaultsSigner.sign({ count: }, 'counter/c1'))
+        defaults: LiveCable::DefaultsSigner.sign({ count: }, 'counter', 'c1'))
       subscription
     end
 
@@ -352,7 +363,7 @@ RSpec.describe LiveChannel, type: :channel do
   describe 'rebuilding a parent from new defaults' do
     def subscribe_shell(account)
       subscribe(component: 'shell', id: 'shell',
-        defaults: LiveCable::DefaultsSigner.sign({ account: }, 'shell/shell'))
+        defaults: LiveCable::DefaultsSigner.sign({ account: }, 'shell', 'shell'))
       subscription
     end
 

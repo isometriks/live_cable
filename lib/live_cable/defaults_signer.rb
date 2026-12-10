@@ -25,12 +25,13 @@ module LiveCable
     # blobs to tell whether a component's defaults have changed.
     #
     # @param defaults [Hash] The reactive-variable defaults to sign
-    # @param live_id [String] The component instance the defaults belong to
+    # @param component [String] The component's name, as in its live id
+    # @param id [String] The component instance's id
     # @return [String] A signed, tamper-evident blob
-    def sign(defaults, live_id)
+    def sign(defaults, component, id)
       defaults = sort_keys((defaults || {}).as_json)
 
-      verifier.generate({ 'live_id' => live_id, 'defaults' => defaults }, purpose: PURPOSE)
+      verifier.generate({ 'component' => component, 'id' => id.to_s, 'defaults' => defaults }, purpose: PURPOSE)
     end
 
     # The defaults as the component gets them back from the page on
@@ -65,18 +66,37 @@ module LiveCable
     end
 
     # @param blob [String, nil] A blob previously produced by {sign}
-    # @param live_id [String] The component instance the blob must be bound to
+    # @param component [String] The component's name the blob must be bound to
+    # @param id [String] The component instance's id the blob must be bound to
     # @return [Hash] The verified defaults, or an empty hash when the blob is
     #   blank, not a string, tampered with, or bound to a different component
-    def verify(blob, live_id)
+    def verify(blob, component, id)
       return {} unless blob.is_a?(String) && blob.present?
 
       data = verifier.verify(blob, purpose: PURPOSE)
-      return {} unless data.is_a?(Hash) && data['live_id'] == live_id
+      return {} unless data.is_a?(Hash) && bound_to?(data, component, id.to_s)
 
       data['defaults'] || {}
     rescue ActiveSupport::MessageVerifier::InvalidSignature
       {}
+    end
+
+    def bound_to?(data, component, id)
+      return data['component'] == component && data['id'] == id if data.key?('component')
+
+      # A 0.5 blob binds "component/id" joined, which counter + deep/1 and counter/deep + 1 share
+      data['live_id'] == "#{component}/#{id}" && one_component_reading?(data['live_id'])
+    end
+
+    # @param live_id [String]
+    # @return [Boolean]
+    def one_component_reading?(live_id)
+      parts = live_id.split('/', -1)
+
+      (1...parts.length).one? do |index|
+        name = parts.take(index)
+        name.none?(&:empty?) && LiveCable.component_class(name.join('/'))
+      end
     end
 
     def reject_unsafe(defaults, component_class)

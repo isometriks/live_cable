@@ -44,6 +44,22 @@ module LiveCable
     end
   end
 
+  # @param string [String] A component's name, as in its live id
+  # @return [Class, nil] the component class it names, if there is one
+  def self.component_class(string)
+    klass = Live
+
+    string.camelize.split('::').each do |part|
+      return nil unless klass.const_defined?(part, false)
+
+      klass = klass.const_get(part, false)
+    end
+
+    klass if klass.is_a?(Class) && klass < LiveCable::Component
+  rescue NameError
+    nil
+  end
+
   def self.instance_from_string(string, id)
     klass = Live
     klass_string = string.camelize
