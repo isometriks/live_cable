@@ -411,6 +411,11 @@ class SubscriptionManager {
     }
 
     if (this.#identity && identity !== this.#identity) {
+      // Rendered for the previous identity: the new page keeps its own render until the new session's arrives
+      const states = new Set(Object.values(this.#componentStates))
+      Object.values(this.#subscriptions).forEach(subscription => states.add(subscription.componentState))
+      states.forEach(state => state.forget())
+
       if (consumer.connection.isActive()) {
         consumer.connection.reopen()
       } else if (this.#refused) {
@@ -485,7 +490,7 @@ class SubscriptionManager {
     const liveId = this.#liveIdOf(element)
     const subscription = this.#subscriptions[liveId]
 
-    return Boolean(subscription) && this.#liveIdOf(newElement) === liveId &&
+    return Boolean(subscription) && subscription.componentState.hasRender && this.#liveIdOf(newElement) === liveId &&
       !this.#replaced(subscription, this.#defaultsOf(newElement))
   }
 
@@ -665,6 +670,15 @@ class ComponentState {
    */
   get element() {
     return this.#element
+  }
+
+  /**
+   * Drops the stored render, so nothing is replayed until the next one arrives.
+   */
+  forget() {
+    this.#partsByTemplate = {}
+    this.#staticsByTemplate = {}
+    this.#lastTemplate = null
   }
 
   /**
@@ -1176,7 +1190,7 @@ class Subscription {
    * @param {Set<Element>|null} [answered] - The forms and triggers the reply that ended it answered
    */
   catchUp(answered = null) {
-    if (this.#componentState.renderCount !== this.#renderCountAtSend) {
+    if (this.#componentState.hasRender && this.#componentState.renderCount !== this.#renderCountAtSend) {
       this.#handleRefresh(null, { answered })
     }
   }
@@ -1239,7 +1253,7 @@ class Subscription {
       // Pending elements skipped the renders that came while they waited. When
       // the server says one was this message's, inside its parent's refresh,
       // catching up to it replies
-      const missed = this.#componentState.renderCount !== this.#renderCountAtSend
+      const missed = this.#componentState.renderCount !== this.#renderCountAtSend && this.#componentState.hasRender
       const answered = this.#controller ? this.#awaitingReply() : null
 
       if (data['_rendered'] && missed && this.#controller?.inFlight === 1) {

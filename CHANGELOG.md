@@ -232,6 +232,13 @@ block used to be an HTML string, and later renders send diffs of it; read
 
 ### Fixed
 
+- **After a sign-in or sign-out visit, a component showed what it had last
+  rendered for the previous user.** (npm) A component kept across the visit
+  replayed its stored render into the new page's element, over the HTML the
+  new page rendered for the new user, until the reopened socket sent the new
+  session's render, and for good when the new socket was refused. A change of
+  identity tag now drops every stored render, so the new page's HTML stays
+  until the new session's render arrives.
 - **A render reset every field of a half-filled form except the focused
   one.** (npm) Only the focused field kept what was typed; every other text
   field took the server's rendered value back, so a description typed before

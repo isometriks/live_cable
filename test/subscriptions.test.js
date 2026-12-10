@@ -268,6 +268,38 @@ describe('SubscriptionManager', () => {
       expect(cableConnection.reopen).not.toHaveBeenCalled()
     })
 
+    describe('a component the new page renders again', () => {
+      const render = { _refresh: { h: 'timer', p: ['<div live-id="day-timer" live-component="timer"><span>', 'alice', '</span></div>'] } }
+
+      function pageWith(text) {
+        const element = buildElement()
+        element.innerHTML = `<span>${text}</span>`
+        return element
+      }
+
+      it("keeps the page's own render instead of the one the previous identity was sent", () => {
+        subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(pageWith('alice')))
+        createdSubscriptions.at(-1).handlers.received(render)
+
+        renderPageFor('digest-b')
+        const next = pageWith('bob')
+        subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(next))
+
+        expect(next.textContent).toBe('bob')
+      })
+
+      it('still replays the stored render while the identity is the same', () => {
+        subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(pageWith('alice')))
+        createdSubscriptions.at(-1).handlers.received(render)
+
+        renderPageFor('digest-a')
+        const next = pageWith('stale')
+        subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(next))
+
+        expect(next.textContent).toBe('alice')
+      })
+    })
+
     it('reopens the socket when it changes, once', () => {
       renderPageFor('digest-b')
       renderPageFor('digest-b')

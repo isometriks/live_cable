@@ -399,3 +399,59 @@ describe('a field the user typed into and left', () => {
     })
   })
 })
+
+describe('after the identity changes', () => {
+  afterEach(() => {
+    document.head.querySelector('meta[name="live-cable-identity"]')?.remove()
+  })
+
+  function identity(digest) {
+    let meta = document.head.querySelector('meta[name="live-cable-identity"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.name = 'live-cable-identity'
+      document.head.appendChild(meta)
+    }
+    meta.content = digest
+    subscriptionManager.syncIdentity()
+  }
+
+  it('a loading state that ends after the identity changed does not throw', () => {
+    identity('alice')
+    const { id, element } = rootElement('bell')
+    const bell = mount(element, 'blob')
+    const render = (extra, count) => bell.handlers.received({
+      _refresh: { h: 'bell', p: [`<div live-id="${id}" live-component="bell"><button>Mark read</button><span>`, `${count}`, '</span></div>'] },
+      ...extra,
+    })
+    render({ _reply: false, _subscribed: true }, 3)
+    bell.handlers.connected()
+
+    bell.send(element.querySelector('button'))
+    // A broadcast render lands while the click is in flight
+    bell.handlers.received({ _refresh: { h: 'bell', p: [null, '4', null] }, _reply: false })
+
+    // Sign-in visit with a Turbo morph refresh: the component's element and controller stay
+    identity('bob')
+
+    // The reopen closes the socket; the click's reply never comes
+    expect(() => bell.handlers.disconnected({ willAttemptReconnect: true })).not.toThrow()
+    expect(bell.controller.isLoading).toBe(false)
+  })
+
+  it("doesn't keep the previous identity's render through a Turbo morph refresh", () => {
+    identity('alice')
+    const { id, element } = rootElement('inbox')
+    const inbox = mount(element, 'blob')
+    inbox.handlers.received({ _refresh: { h: 'inbox', p: [`<div live-id="${id}" live-component="inbox">Alice's mail</div>`] }, _reply: false, _subscribed: true })
+    inbox.handlers.connected()
+
+    identity('bob')
+    const rendered = document.createElement('div')
+    rendered.setAttribute('live-id', id)
+    rendered.setAttribute('live-component', 'inbox')
+    rendered.setAttribute('live-defaults', 'blob')
+
+    expect(subscriptionManager.keeps(element, rendered)).toBe(false)
+  })
+})
