@@ -20,6 +20,21 @@ module LiveCable
     PURPOSE = 'live_cable/defaults'
     JSON_SAFE = [String, Symbol, Numeric, TrueClass, FalseClass, NilClass, Date, Time].freeze
 
+    # Plain JSON both ways: JSON.load builds whatever object a json_class key
+    # names, and ActiveSupport::JSON can turn date-like strings into dates.
+    module Serializer
+      module_function
+
+      # @param value [Object] JSON-native
+      # @return [String]
+      def dump(value) = JSON.generate(value)
+
+      # @param string [String]
+      # @return [Object]
+      def load(string) = JSON.parse(string)
+    end
+    private_constant :Serializer
+
     module_function
 
     # Equal defaults always sign to the same blob, so the client can compare
@@ -174,8 +189,7 @@ module LiveCable
 
     # @return [ActiveSupport::MessageVerifier]
     def verifier
-      # JSON serializer keeps the payload to simple, safe types (no Marshal).
-      ActiveSupport::MessageVerifier.new(secret, serializer: JSON, url_safe: true)
+      ActiveSupport::MessageVerifier.new(secret, serializer: Serializer, url_safe: true)
     end
 
     # A key derived for this purpose alone, as Rails' own verifiers do, rather
