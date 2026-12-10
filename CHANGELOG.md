@@ -476,6 +476,8 @@ block used to be an HTML string, and later renders send diffs of it; read
   disconnects the old component, and an error there went to the new
   subscription as an `_error`, so it never built its component. The error is
   now reported to `Rails.error` and the new component built.
+- **`npm view @isometriks/live_cable` showed no license or repository.**
+  (npm) `package.json` now names the MIT license and the GitHub repository.
 
 ## 0.5.1 - 2026-12-09
 
