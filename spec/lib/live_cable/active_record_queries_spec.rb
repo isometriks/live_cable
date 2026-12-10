@@ -203,7 +203,7 @@ RSpec.describe 'Reactive values in ActiveRecord queries' do
     it 'assigns one read from a reactive Array' do
       task = QueryTask.create!
 
-      task.update!(owner: reactive([owner.__getobj__]).first)
+      task.update!(owner: reactive([owner]).first)
 
       expect(task.reload.owner_id).to eq(owner.id)
     end
