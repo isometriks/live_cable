@@ -25,6 +25,11 @@ RSpec.describe LiveCable::DefaultsSigner do
     expect(described_class.sign(one, component, id)).to eq(described_class.sign(two, component, id))
   end
 
+  # ActionCable repeats the blob in every frame's identifier
+  it 'signs a component with no defaults into fewer than 100 bytes' do
+    expect(described_class.sign({}, 'chat', 'lobby').bytesize).to be < 100
+  end
+
   it 'returns an empty hash for a blank blob' do
     expect(described_class.verify(nil, component, id)).to eq({})
     expect(described_class.verify('', component, id)).to eq({})
@@ -62,6 +67,25 @@ RSpec.describe LiveCable::DefaultsSigner do
     it 'still verifies it for a component with no id or an id that starts with a slash' do
       expect(described_class.verify(legacy_blob('counter/', { 'count' => 5 }), 'counter', '')).to eq('count' => 5)
       expect(described_class.verify(legacy_blob('counter//x', { 'count' => 5 }), 'counter', '/x')).to eq('count' => 5)
+    end
+
+    it 'keeps it and a 0.6 blob apart' do
+      verifier = described_class.send(:verifier)
+
+      expect(verifier.verified(legacy_blob('counter/c1', { 'count' => 5 }))).to be_nil
+      expect(verifier.verified(described_class.sign({ count: 5 }, 'counter', 'c1'), purpose: described_class::PURPOSE)).
+        to be_nil
+    end
+
+    it 'keeps them apart for an app that keeps metadata in the legacy envelope' do
+      previous = ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata
+      ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = false
+
+      expect(described_class.verify(legacy_blob('counter/c1', { 'count' => 5 }), 'counter', 'c1')).to eq('count' => 5)
+      expect(described_class.verify(described_class.sign({ count: 5 }, 'counter', 'c1'), 'counter', 'c1')).
+        to eq('count' => 5)
+    ensure
+      ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = previous
     end
 
     it "verifies it neither way when the live id reads as two components' ids" do
