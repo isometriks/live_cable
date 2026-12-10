@@ -463,6 +463,8 @@ The `live` helper automatically:
 
 A top-level component's defaults are signed into the page as JSON and sent back when it connects. Pass JSON-native values such as an id: a Symbol or a nested hash key arrives as a String, and a record or any other object that isn't JSON-native raises an `ArgumentError`. They're signed, not encrypted, so anyone viewing the page can read them; never pass a secret. See [Writable Variables and Defaults](https://livecable.io/guide/architecture#writable-variables-and-defaults).
 
+Over the socket, a component renders on a request made from the socket's own, for the page it is on: `*_url` helpers, `params`, `current_page?` and authenticity tokens work as on the page, but authorize from the session, not from `params`. See [Rendering Over the Socket](https://livecable.io/guide/components#rendering-over-the-socket).
+
 If you already have a component instance, use `render` directly:
 
 ```erb
