@@ -745,6 +745,49 @@ describe('SubscriptionManager', () => {
     })
   })
 
+  describe('keeps', () => {
+    const subscribeRendered = (element) => {
+      subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(element))
+      createdSubscriptions.at(-1).handlers.received({
+        _refresh: { h: 'timer', p: ['<div live-id="day-timer" live-component="timer">1</div>'] },
+        _reply: false,
+        _subscribed: true,
+      })
+    }
+
+    const rendered = (attributes) => {
+      const template = document.createElement('template')
+      template.innerHTML = `<div ${attributes}></div>`
+      return template.content.firstChild
+    }
+
+    it.each([
+      ['the same component with the same defaults', 'live-id="day-timer" live-component="timer" live-defaults="blob-a"', true],
+      ['the same component with other defaults', 'live-id="day-timer" live-component="timer" live-defaults="blob-b"', false],
+      ['another component', 'live-id="night-timer" live-component="timer" live-defaults="blob-a"', false],
+      ['no component', 'class="timer"', false],
+    ])('says whether an element that renders %s keeps the live one', (_, attributes, kept) => {
+      const element = buildElement()
+      subscribeRendered(element)
+
+      expect(subscriptionManager.keeps(element, rendered(attributes))).toBe(kept)
+    })
+
+    it('does not keep a component that was refused, so the page builds it again', () => {
+      const element = buildElement()
+      subscribeRendered(element)
+      createdSubscriptions.at(-1).handlers.received({ _refused: true, _reason: null, _error: '<details></details>' })
+
+      expect(subscriptionManager.keeps(element, rendered('live-id="day-timer" live-component="timer" live-defaults="blob-a"'))).toBe(false)
+    })
+
+    it('does not keep the element of a component that is not subscribed', () => {
+      const element = buildElement()
+
+      expect(subscriptionManager.keeps(element, rendered('live-id="day-timer" live-component="timer"'))).toBe(false)
+    })
+  })
+
   describe('pruneDetached', () => {
     function inFrame(element) {
       const frame = document.createElement('turbo-frame')
