@@ -1,0 +1,14 @@
+<div>
+  <ul>
+    <% labels.each_with_index do |label, i| %>
+      <li data-testid="row-<%= i + 1 %>">
+        <form live-form="rename">
+          <input type="hidden" name="id" value="<%= i + 1 %>">
+          <input name="label" value="<%= label %>" data-testid="label-<%= i + 1 %>">
+          <button data-testid="save-<%= i + 1 %>">Save</button>
+        </form>
+        <span data-testid="shown-<%= i + 1 %>"><%= label %></span>
+      </li>
+    <% end %>
+  </ul>
+</div>
