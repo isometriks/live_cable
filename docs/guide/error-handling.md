@@ -68,6 +68,8 @@ When an error is broadcast:
 
 Other components on the connection still render what a failed action or stream callback changed before it raised, such as a `shared: true` variable.
 
+The client sends what one interaction triggered as a single batch, such as a debounced `live-reactive` write and the click that followed it. A message that ends in an error no `rescue_from` handles ends its batch: the messages after it don't run, since the component they would act on has been replaced by the error. So does a refusal. An error a `rescue_from` handler takes counts as handled, and the batch goes on.
+
 ## Best Practices
 
 Unhandled errors are a last resort. Where possible, handle expected error cases gracefully inside the component:

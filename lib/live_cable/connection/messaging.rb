@@ -16,8 +16,9 @@ module LiveCable
 
           begin
             @running_batch = true
+            # A failed message has replaced the component with its error, so the rest has nothing to act on
             data['messages'].each do |message|
-              action(component, message)
+              break unless action(component, message)
               break unless component.live_connection.equal?(self)
             end
           ensure

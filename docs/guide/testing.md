@@ -122,8 +122,8 @@ when it subscribes carry `_subscribed: true`. An `_ack` carries
 `_rendered: true` when the component's new render went out inside its parent's
 `_refresh`.
 
-A message a `before_dispatch` callback refuses with `throw :abort` is skipped
-and answered with an `_ack`:
+A message a `before_dispatch` callback turns away with `throw :abort` is
+skipped and answered with an `_ack`:
 
 ```ruby
 doc = live_mount('document', role: 'viewer')
