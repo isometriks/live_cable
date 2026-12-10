@@ -455,3 +455,69 @@ describe('after the identity changes', () => {
     expect(subscriptionManager.keeps(element, rendered)).toBe(false)
   })
 })
+
+describe('a child kept out of its parent\'s morph', () => {
+  it("clears a child's field inside the parent's form on the reply to the form's submit", () => {
+    const { id, element } = rootElement('order')
+    const parent = mount(element)
+    const childId = `address/${id}`
+    const child = { h: 'address', p: [`<div live-id="${id}" live-component="address"><input name="street"></div>`] }
+
+    parent.handlers.received({
+      _refresh: {
+        h: 'order',
+        p: [`<div live-id="${id}" live-component="order"><form live-form="place"><input name="note">`, placeholder(childId), '<button>Place</button></form><p>', '0 orders', '</p></div>'],
+        c: { [childId]: child },
+      },
+      _reply: false,
+      _subscribed: true,
+    })
+    parent.handlers.connected()
+
+    element.querySelector('[name=note]').value = 'ring twice'
+    element.querySelector('[name=street]').value = '1 Main St'
+    parent.send(element.querySelector('form'))
+
+    // The order is placed; the server re-renders the parent, the child is unchanged
+    parent.handlers.received({ _refresh: { h: 'order', p: [null, null, null, '1 order', null] }, _reply: true })
+
+    expect(element.querySelector('p').textContent).toBe('1 order')
+    expect(element.querySelector('[name=note]').value).toBe('')
+    expect(element.querySelector('[name=street]').value).toBe('')
+  })
+})
+
+describe("a child's own field in a parent's reply", () => {
+  it('keeps what is typed into it while its own update is in flight', () => {
+    const { id, element } = rootElement('board')
+    const parent = mount(element)
+    const childId = `finder/${id}`
+    parent.handlers.received({
+      _refresh: {
+        h: 'board',
+        p: [`<div live-id="${id}" live-component="board"><button>Refresh</button><ul>`,
+          { t: 0, r: [['a', 'Apple']], k: ['a'] },
+          '</ul>', placeholder(childId), '</div>'],
+        s: { 0: ['<li live-key="', '">', '</li>'] },
+        c: { [childId]: { h: 'finder', p: [`<div live-id="${id}" live-component="finder"><input name="query" live-reactive><p>no results</p></div>`] } },
+      },
+      _reply: false,
+      _subscribed: true,
+    })
+    parent.handlers.connected()
+    const child = mount(element.querySelector('[data-live-component-value=finder]'))
+    child.handlers.connected()
+
+    parent.send(element.querySelector('button'))
+    const query = element.querySelector('[name=query]')
+    query.focus()
+    query.value = 'widg'
+    child.send(query, { messages: [{ _action: '_reactive', name: 'query', value: 'widg' }] }, { disable: false })
+
+    // The parent's reply only adds a row
+    parent.handlers.received({ _refresh: { h: 'board', p: [null, { o: [['a', 'b', ['b', 'Bread']]] }, null, null, null] }, _reply: true })
+
+    expect(element.querySelectorAll('li')).toHaveLength(2)
+    expect(element.querySelector('[name=query]').value).toBe('widg')
+  })
+})
