@@ -102,8 +102,13 @@ block used to be an HTML string, and later renders send diffs of it; read
   delete a workaround that patched `Subscriptions.prototype.notifyAll`.
 - A component whose subscription a `before_subscribe` of yours rejects now
   reads `data-live-status-value="rejected"` and dispatches `live:rejected`
-  from its root, and the client forgets it, so a page that renders it again
-  subscribes it again. Style `rejected` if you style the other statuses.
+  from its root. It keeps its markup, an inline child through its parent's
+  renders too, and a page that renders it again subscribes it again. Style
+  `rejected` if you style the other statuses.
+- In a tab still running the 0.5 client during a deploy, a component that
+  calls `refuse!` shows the error box ("An error occurred" in production),
+  since that client doesn't know `_refused`. The server stops the component
+  either way.
 
 ### Changed
 
@@ -146,6 +151,24 @@ block used to be an HTML string, and later renders send diffs of it; read
   Writes that skip `updated_at` and changes to associated rows aren't seen;
   `dirty` covers those. A component that already defines `refresh` keeps its
   own method.
+- **`refuse!(reason)` stops a component when the person may no longer use
+  it.** Call it from an action, a `before_dispatch`, a `stream_from` callback,
+  a connect callback, a `rescue_from` handler or a render over the socket. It
+  raises `LiveCable::Refused`, which is never offered to `rescue_from` and
+  isn't reported to `Rails.error`. The server disconnects the component at
+  once: its owned children are destroyed and disconnected with it, its streams
+  stop, the rest of the message batch is skipped, and nothing the client sends
+  it afterwards runs. A child rendered inline is refused on its own, even when
+  it refuses while its parent renders it, and while the parent keeps rendering
+  it, the parent's renders keep it as the page last showed it instead of
+  building it again. The client keeps the component's markup, sets `refused`,
+  ends its loading state, unsubscribes, and dispatches a bubbling
+  `live:refused` from the component's root with `detail.reason`, so one
+  handler covers refused sockets and refused components. A render that refuses
+  during the HTTP prerender fails the page, as any template error does. In the
+  testing harness, a refusal is never re-raised, and `TestComponent#refused?`
+  reports it. A 0.5 client doesn't know `_refused`. It shows the error box
+  from the `_error` sent alongside and unsubscribes, as it does for any error.
 
 ### Fixed
 
@@ -254,10 +277,10 @@ block used to be an HTML string, and later renders send diffs of it; read
   LiveCable passed Action Cable no `rejected` callback. Rejected components
   now take the `rejected` status. What they held is dropped, their loading
   state ends, later sends are dropped, and a bubbling `live:rejected` fires
-  from the root. The manager forgets the subscription, so a new page that
-  renders the component subscribes it again. LiveChannel never rejects by
-  itself; this is for an application that adds a `before_subscribe` that calls
-  `reject` and `throw :abort`.
+  from the root. The component keeps its markup, through its parent's renders
+  too for an inline child, and a new page that renders it subscribes it
+  again. LiveChannel never rejects by itself; this is for an application that
+  adds a `before_subscribe` that calls `reject` and `throw :abort`.
 
 ## 0.5.1 - 2026-12-09
 

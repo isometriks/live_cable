@@ -428,7 +428,7 @@ or write itself, run:
 `before_dispatch :authorize_admin!, if: -> { current_dispatch.name == :destroy_all }`
 guards a single action.
 
-A callback refuses a message in one of two ways:
+A callback turns a message away in one of three ways:
 
 - **`throw :abort`** skips the message quietly. The client still gets its
   reply, so its loading state clears, and anything the callback changed is
@@ -438,9 +438,13 @@ A callback refuses a message in one of two ways:
 - **Raising** goes the way an error in an action goes: to the component's
   `rescue_from` handlers, or to the error box when none takes it (see
   [Error Handling](/guide/error-handling)).
+- **`refuse!(reason)`** stops the component for good: the client keeps its
+  markup, takes the `refused` status and dispatches `live:refused` (see
+  [Refusing a Component](/guide/error-handling#refusing-a-component)).
 
-What happens after a refusal is yours to choose. Re-render with a message, as
-above; `destroy` the component to unsubscribe it; or, when the socket itself
+What happens after a message is turned away is yours to choose. Re-render with
+a message, as above; `refuse!` the component; `destroy` it to unsubscribe it;
+or, when the socket itself
 should no longer be trusted, close it with
 `channel.connection.close(reconnect: true)`. The client reconnects, and the new
 handshake runs your connection's `connect` against the current session.
@@ -608,7 +612,10 @@ The user is still signed in, so the handshake succeeds; what refuses them is
 your own checks running against the rebuilt components. A `before_dispatch`
 that checks the membership refuses their next message even without the
 disconnect, but until the socket closes their components keep showing what
-they showed, and `stream_from` callbacks keep pushing updates into them.
+they showed, and `stream_from` callbacks keep pushing updates into them. Have
+those checks call [`refuse!`](/guide/error-handling#refusing-a-component)
+rather than raise: the component then stops with the `refused` status and the
+same `live:refused` event as a refused socket, instead of an error box.
 
 #### A Rejected Subscription
 
