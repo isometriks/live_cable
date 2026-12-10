@@ -12,9 +12,10 @@ module LiveCable
   # reactive variable at subscribe time - including ones deliberately not
   # marked `writable:`, such as a record id, price, or tenant key.
   #
-  # The blob is signed with a key derived from secret_key_base and bound to the
-  # component's live_id, so a tampered or replayed value verifies as invalid
-  # and is treated as no defaults at all.
+  # The blob is signed with a key derived from secret_key_base for this purpose
+  # alone and bound to the component's name and id, so a tampered or replayed
+  # value verifies as invalid and is treated as no defaults at all. It carries
+  # no purpose of its own: ActionCable repeats it in every frame's identifier.
   module DefaultsSigner
     PURPOSE = 'live_cable/defaults'
     JSON_SAFE = [String, Symbol, Numeric, TrueClass, FalseClass, NilClass, Date, Time].freeze
@@ -31,7 +32,7 @@ module LiveCable
     def sign(defaults, component, id)
       defaults = sort_keys((defaults || {}).as_json)
 
-      verifier.generate({ 'component' => component, 'id' => id.to_s, 'defaults' => defaults }, purpose: PURPOSE)
+      verifier.generate([component, id.to_s, defaults])
     end
 
     # The defaults as the component gets them back from the page on
@@ -73,19 +74,25 @@ module LiveCable
     def verify(blob, component, id)
       return {} unless blob.is_a?(String) && blob.present?
 
-      data = verifier.verify(blob, purpose: PURPOSE)
-      return {} unless data.is_a?(Hash) && bound_to?(data, component, id.to_s)
+      data = verifier.verified(blob)
+      return data[2] if data.is_a?(Array) && data[0] == component && data[1] == id.to_s && data[2].is_a?(Hash)
 
-      data['defaults'] || {}
-    rescue ActiveSupport::MessageVerifier::InvalidSignature
-      {}
+      legacy_defaults(blob, component, id.to_s)
     end
 
-    def bound_to?(data, component, id)
-      return data['component'] == component && data['id'] == id if data.key?('component')
+    # A 0.5 blob is a hash under a purpose, bound to "component/id" joined,
+    # which counter + deep/1 and counter/deep + 1 share; drop it in a later release
+    #
+    # @param blob [String]
+    # @param component [String]
+    # @param id [String]
+    # @return [Hash]
+    def legacy_defaults(blob, component, id)
+      data = verifier.verified(blob, purpose: PURPOSE)
+      return {} unless data.is_a?(Hash) && data['live_id'] == "#{component}/#{id}"
+      return {} unless one_component_reading?(data['live_id'])
 
-      # A 0.5 blob binds "component/id" joined, which counter + deep/1 and counter/deep + 1 share
-      data['live_id'] == "#{component}/#{id}" && one_component_reading?(data['live_id'])
+      data['defaults'] || {}
     end
 
     # @param live_id [String]

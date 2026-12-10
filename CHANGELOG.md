@@ -156,19 +156,30 @@ block used to be an HTML string, and later renders send diffs of it; read
   hasn't changed, not only the focused one. A field the server doesn't track
   is cleared only by a reply that answers the form it was submitted from. The
   reply to a button or another field in the same form leaves it as typed.
-- A `live-defaults` blob is now bound to the component's name and id
-  separately. A blob a 0.5 server signed still applies, so pages open across
-  the upgrade keep their defaults, unless its live id reads as two
-  components' ids (`counter` with id `deep/1` and `counter/deep` with id
+- A `live-defaults` blob has a new, shorter format, bound to the component's
+  name and id separately. A blob a 0.5 server signed still applies, so pages
+  open across the upgrade keep their defaults, unless its live id reads as
+  two components' ids (`counter` with id `deep/1` and `counter/deep` with id
   `1`); such a component reconnects without its defaults until the page is
   reloaded. Because the blob changes, a Turbo visit from a page rendered
-  before the upgrade to one rendered after builds its components again.
+  before the upgrade to one rendered after builds its components again. A
+  0.5 server can't read the new format, so during a rolling deploy, or after
+  a rollback to 0.5, a page a 0.6 server rendered whose socket reaches a 0.5
+  server subscribes without its defaults until it is reloaded.
 - `LiveCable::DefaultsSigner.sign` and `.verify` take the component's name
   and id as separate arguments instead of its live id. A test that reads a
   page's defaults back calls `verify(blob, component, id)`.
 
 ### Changed
 
+- **Every frame repeated a defaults blob of 157 bytes or more.** (gem)
+  ActionCable carries a subscription's identifier, and with it the
+  component's signed `live-defaults` blob, in every frame. The blob signed a
+  hash under a purpose, which the verifier wraps in an envelope of its own.
+  It now signs `[component, id, defaults]` with no purpose in the message:
+  the key is already derived for this purpose alone. A component with no
+  defaults carries 68 bytes instead of 157, one with three carries 120
+  instead of 209.
 - **Control blocks send only the values that changed.** An `if`, `unless`,
   `case`, `for`, `while` or `until` at the top of a `.live.erb` template, and
   a block that iterates (`each`, `times`, `find_each`...), compiles to static
