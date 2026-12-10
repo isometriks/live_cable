@@ -108,6 +108,26 @@ RSpec.describe LiveCable::DefaultsSigner do
     expect(described_class.verify(blob, component, id)).to eq('at' => '2026-01-01T00:00:00.000Z', 'kind' => 'open')
   end
 
+  it 'reads a default holding a json_class key back as a hash' do
+    stub_const('JsonCreatable', Class.new { def self.json_create(_) = new })
+    blob = described_class.sign({ filters: { 'json_class' => 'JsonCreatable' } }, component, id)
+
+    expect(described_class.verify(blob, component, id)).to eq('filters' => { 'json_class' => 'JsonCreatable' })
+  end
+
+  it 'reads a date-like default back as a string though ActiveSupport parses JSON times' do
+    allow(ActiveSupport).to receive(:parse_json_times).and_return(true)
+    blob = described_class.sign({ day: '2026-01-01', at: Time.utc(2026, 1, 1) }, component, id)
+
+    expect(described_class.verify(blob, component, id)).to eq('day' => '2026-01-01', 'at' => '2026-01-01T00:00:00.000Z')
+  end
+
+  it 'signs markup in a default as itself, not as escapes' do
+    blob = described_class.sign({ q: '<a&b>' }, component, id)
+
+    expect(Base64.urlsafe_decode64(blob.split('--').first)).to include('<a&b>')
+  end
+
   describe '.round_trip' do
     before { allow(LiveCable).to receive(:warn_once) }
 

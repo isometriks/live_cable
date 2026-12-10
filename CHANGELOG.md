@@ -244,6 +244,15 @@ block used to be an HTML string, and later renders send diffs of it; read
   reports it. A 0.5 client doesn't know `_refused`. It shows the error box
   from the `_error` sent alongside and unsubscribes, as it does for any error.
 
+### Security
+
+- **A signed default holding a `json_class` key was read back as an object
+  of the class it names.** (gem) The verifier for `live-defaults` blobs read
+  them with `JSON.load`, which builds the object a `json_class` key names
+  when that class defines `json_create`, so a default an app filled from user
+  input, such as a Hash of filters, could become an object of whichever class
+  that input named on subscribe. Blobs are now read with `JSON.parse`.
+
 ### Fixed
 
 - **A component's render rebuilt and morphed every child it renders inline,
