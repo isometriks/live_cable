@@ -65,7 +65,7 @@ module LiveCable
         children = component.owned_children | placed_by(component)
 
         begin
-          component.disconnect
+          leave(component)
         ensure
           release(children)
         end

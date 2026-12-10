@@ -35,9 +35,9 @@ module LiveCable
     attr_reader :rendered
 
     # @return [Boolean]
-    attr_reader :subscribed
+    attr_accessor :subscribed
 
     # @return [LiveCable::Channel, nil]
-    attr_reader :channel
+    attr_accessor :channel
   end
 end

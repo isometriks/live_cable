@@ -26,10 +26,11 @@ module LiveCable
 
       # @param channel [ActionCable::Channel::Base]
       def connect(channel)
-        run_callbacks :connect do
-          @channel = channel
-          @subscribed = true
-        end
+        self.channel = channel
+        run_callbacks(:connect) { self.subscribed = true }
+        refuse! unless subscribed?
+      ensure
+        self.channel = nil unless subscribed?
       end
 
       def disconnect

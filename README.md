@@ -154,7 +154,7 @@ LiveCable uses `ActiveModel::Callbacks` to provide lifecycle callbacks that you 
 
 ### Available Callbacks
 
-- **`before_connect`** / **`after_connect`**: Called when the component is first subscribed to the channel. Use `after_connect` for initializing timers, subscribing to external services, or loading additional data.
+- **`before_connect`** / **`after_connect`**: Called when the component is first subscribed to the channel. Use `after_connect` for initializing timers, subscribing to external services, or loading additional data. A `before_connect` that throws `:abort` refuses the component: it stays on the page as rendered, with the `refused` status, and takes no messages. See [Lifecycle Callbacks](https://livecable.io/guide/lifecycle-callbacks).
 
 - **`before_disconnect`** / **`after_disconnect`**: Called when the component is unsubscribed from the channel. Use `before_disconnect` for cleanup: stop timers, unsubscribe from external services, or save state before disconnection.
 
@@ -213,8 +213,8 @@ end
 
 When a component is subscribed:
 1. Component is instantiated
-2. `before_connect` callbacks are called
-3. Connection is established and stream starts
+2. The component is attached to its channel, so connection identifiers such as `current_user` are available
+3. `before_connect` callbacks are called; one that throws `:abort` refuses the component
 4. `after_connect` callbacks are called
 5. `before_render` callbacks are called
 6. Component is rendered and broadcast
@@ -1053,7 +1053,7 @@ To prevent double-clicks, mark buttons with `live-disable-with`. The element is 
 
 For forms, put `live-disable-with` on the submit button(s); form values are serialized before anything is disabled. Reactive inputs (`live-reactive`) get the `live-loading` attribute but are never disabled, so typing is not interrupted.
 
-The loading state is cleared when the server answers the message — with the component's own re-render, an error, or a lightweight acknowledgement when no re-render of its own is sent. A render it didn't ask for, such as one pushed by `stream_from`, leaves it on. A message sent while the socket is down is held and sent once it reconnects, and the component's root reads `data-live-status-value="disconnected"` meanwhile. If no reply comes within 30 seconds, the loading state gives up, the status becomes `stalled`, and a `live:stalled` event is dispatched. See [Loading States](https://livecable.io/guide/loading-states).
+The loading state is cleared when the server answers the message — with the component's own re-render, an error, or a lightweight acknowledgement when no re-render of its own is sent. A render it didn't ask for, such as one pushed by `stream_from`, leaves it on. A message sent while the socket is down is held and sent once it reconnects, and the component's root reads `data-live-status-value="disconnected"` meanwhile. If no reply comes within 30 seconds, the loading state gives up, the status becomes `stalled`, and a `live:stalled` event is dispatched. A component that was refused, by `refuse!` or a `before_connect` that threw `:abort`, reads `refused`, and one whose subscription the server rejected reads `rejected`. See [Loading States](https://livecable.io/guide/loading-states).
 
 ## Server Events
 
