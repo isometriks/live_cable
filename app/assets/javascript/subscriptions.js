@@ -204,6 +204,7 @@ class SubscriptionManager {
   #refused = false
   /** @type {string|null} - Why the server last said it was closing the socket */
   #disconnectReason = null
+  #reopening = null
   /** @type {number} - Components the refusal being reported stopped */
   #refusedComponents = 0
 
@@ -256,6 +257,26 @@ class SubscriptionManager {
    */
   get refused() {
     return this.#refused
+  }
+
+  /**
+   * A subscription heard that the socket closed and ActionCable will open it
+   * again, but only at its connection monitor's next poll, 6 to 30 seconds
+   * away. A server restart, as on every deploy, wants it back at once, so open
+   * it sooner, at a random moment so the pages don't all return together.
+   */
+  socketDropped() {
+    if (this.#disconnectReason !== 'server_restart' || this.#reopening) {
+      return
+    }
+
+    this.#reopening = setTimeout(() => {
+      this.#reopening = null
+
+      if (!this.#refused && !consumer.connection.isActive()) {
+        consumer.connection.open()
+      }
+    }, 500 + Math.random() * 1500)
   }
 
   /**
@@ -1164,6 +1185,7 @@ class Subscription {
       this.catchUp()
     }
     this.#handleStatus('disconnected')
+    subscriptionManager.socketDropped()
   }
 
   /**
