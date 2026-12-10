@@ -19,7 +19,13 @@ module LiveCable
       # @return [LiveCable::Testing::TestCableConnection]
       attr_reader :connection
 
-      def initialize(identifiers = {})
+      # @return [ActiveSupport::HashWithIndifferentAccess] The subscribe params
+      attr_reader :params
+
+      # @param identifiers [Hash] ActionCable connection identifiers
+      # @param path [String, nil] The path and query of the page the component is on
+      def initialize(identifiers = {}, path: nil)
+        @params = ActiveSupport::HashWithIndifferentAccess.new(path:)
         @streams = {}
         @transmissions = []
         @refreshes = []
