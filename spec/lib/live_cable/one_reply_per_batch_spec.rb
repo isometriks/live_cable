@@ -147,6 +147,25 @@ RSpec.describe 'One reply per message batch' do
     expect(channel.transmissions.map(&:keys).flatten).to include(:_error)
   end
 
+  it 'stops a batch at the message that fails, so later ones never act on the errored component' do
+    parent, child, channel = mount_tree(raise_errors: false)
+
+    send_batch(parent, child, :raise_plain, :own)
+
+    expect(child.count).to eq(0)
+    expect(replies(channel.transmissions).size).to eq(1)
+  end
+
+  it 'stops a batch at a refused reactive write' do
+    parent, child, channel = mount_tree(raise_errors: false)
+    messages = [{ '_action' => '_reactive', 'name' => 'count', 'value' => '5' }, { '_action' => 'own', 'params' => '' }]
+
+    parent.connection.receive(child, { 'messages' => messages })
+
+    expect(child.count).to eq(0)
+    expect(channel.transmissions.sole).to have_key(:_error)
+  end
+
   it 'answers an action that stops its parent rendering it' do
     parent, child, channel = mount_tree
 

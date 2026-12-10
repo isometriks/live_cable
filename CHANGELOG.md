@@ -144,6 +144,11 @@ block used to be an HTML string, and later renders send diffs of it; read
   collection when it's written after being taken out of it.
   `LiveCable::Delegation::Model` is gone, and
   `LiveCable::Delegator.supported?` is false for a model.
+- A message batch stops at the first message that ends in an error no
+  `rescue_from` handles, or in a refusal. The messages after it in the same
+  batch, such as a click that followed a `live-reactive` write to a variable
+  that isn't `writable:`, are no longer run against a component the client
+  has already replaced with the error.
 
 ### Changed
 
@@ -334,6 +339,14 @@ block used to be an HTML string, and later renders send diffs of it; read
   that never connected runs no disconnect callbacks when the client
   unsubscribes it. `before_connect` can now read connection identifiers such
   as `current_user`, since the channel is attached before the callbacks run.
+- **A message batch kept running after one of its messages failed.** (gem)
+  The client sends what one interaction triggered as one batch, such as a
+  debounced `live-reactive` write and the click that followed it. When one
+  message ended in an error, the rest still ran, so a write to a variable
+  that isn't `writable:` followed by `save` still saved, after the error box
+  had replaced the component on the page. The batch now stops at the first
+  message that ends in an error no `rescue_from` handles, as it does for a
+  refusal.
 - **A component a Turbo Frame or Turbo Stream took off the page stayed
   subscribed.** (npm) Only a Turbo Drive visit closed subscriptions, so after
   a frame navigation or a stream `remove`, `replace` or `update` the
