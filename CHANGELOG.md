@@ -149,6 +149,9 @@ block used to be an HTML string, and later renders send diffs of it; read
   batch, such as a click that followed a `live-reactive` write to a variable
   that isn't `writable:`, are no longer run against a component the client
   has already replaced with the error.
+- A change a script or Stimulus controller makes inside an inline child now
+  stays until that child renders again. A parent's render used to rebuild
+  the child and undo it.
 - A render keeps what the user typed into any text field whose server value
   hasn't changed, not only the focused one. A field the server doesn't track
   is cleared only by a reply that answers the form it was submitted from. The
@@ -232,6 +235,13 @@ block used to be an HTML string, and later renders send diffs of it; read
 
 ### Fixed
 
+- **A component's render rebuilt and morphed every child it renders inline,
+  however little had changed.** (npm) For each child placeholder the client
+  built the child's whole HTML from what it last rendered and morphed it, so
+  a render cost more the more its children held: 26 ms for a parent with 200
+  small children that changed only its title. A child the render sends
+  nothing for, whose element shows its last render, is now left out of the
+  morph, which brings that render to about 6 ms.
 - **Components sat at `disconnected` for 6 to 30 seconds after every server
   restart.** (npm) A restart, such as a deploy, tells each socket to
   reconnect, but ActionCable's client only closes it and leaves reopening to
