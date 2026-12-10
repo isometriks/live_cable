@@ -358,6 +358,21 @@ RSpec.describe LiveChannel, type: :channel do
       expect(live_connection.get_component('counter/c1').count).to eq(2)
       expect(old_component).to have_received(:disconnect).once
     end
+
+    it "builds the new component though the old one's disconnect callback raises" do
+      allow(Rails.error).to receive(:report)
+      signed = ->(count) { LiveCable::DefaultsSigner.sign({ count: }, 'failing_disconnect', 'f1') }
+      subscribe(component: 'failing_disconnect', id: 'f1', defaults: signed.call(1))
+      old = subscription
+
+      subscribe(component: 'failing_disconnect', id: 'f1', defaults: signed.call(2))
+      replies = transmissions.dup
+      old.unsubscribe_from_channel
+
+      expect(replies.last).not_to have_key('_error')
+      expect(live_connection.get_component('failing_disconnect/f1').count).to eq(2)
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'))
+    end
   end
 
   describe 'rebuilding a parent from new defaults' do
