@@ -1,0 +1,7 @@
+<div>
+  <form live-form="post">
+    <textarea name="body" data-testid="body-<%= key %>"></textarea>
+    <button data-testid="post-<%= key %>" live-disable-with="Posting...">Post</button>
+  </form>
+  <p data-testid="posts-<%= key %>"><%= posts %> posts</p>
+</div>

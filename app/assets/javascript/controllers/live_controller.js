@@ -17,6 +17,7 @@ export default class extends Controller {
   #debounces = new Map()
   #loading
   #wasLoading = false
+  #moved = false
 
   #callActionCallback = (event) => {
     event.stopPropagation()
@@ -27,7 +28,12 @@ export default class extends Controller {
   }
 
   connect() {
-    this.#loading = new LoadingState(this.element, { onStalled: () => this.#stalled() })
+    const moved = this.#moved
+    this.#moved = false
+
+    if (!moved) {
+      this.#loading = new LoadingState(this.element, { onStalled: () => this.#stalled() })
+    }
     this.element.addEventListener("call", this.#callActionCallback)
 
     this.#subscription = SubscriptionManager.subscribe(
@@ -39,7 +45,7 @@ export default class extends Controller {
 
     // The subscription outlives a controller, so messages held from before a
     // disconnect need this controller's watchdog
-    for (let i = this.#subscription.pendingCount; i > 0; i--) {
+    for (let i = moved ? 0 : this.#subscription.pendingCount; i > 0; i--) {
       this.#loading.start()
     }
 
@@ -65,6 +71,14 @@ export default class extends Controller {
 
   disconnect() {
     this.element.removeEventListener("call", this.#callActionCallback)
+
+    // Moved, not removed: Stimulus connects it again at once, and the
+    // messages in flight still answer to this element
+    if (this.element.isConnected && this.#loading?.active) {
+      this.#moved = true
+      return
+    }
+
     // A new controller brings its own loading state; don't leave this one's
     // watchdog to fire on an element that has gone
     this.#wasLoading = this.#loading?.active ?? false
@@ -240,6 +254,11 @@ export default class extends Controller {
     for (const [pending, { timeout, message: debouncedMessage }] of this.#debounces) {
       clearTimeout(timeout)
       messages.push(pending === source ? message : debouncedMessage)
+
+      // Its update goes out with this message, so this message's reply answers it
+      if (pending !== source) {
+        this.#loading.mark(pending)
+      }
     }
 
     if (!this.#debounces.has(source)) {

@@ -21,6 +21,14 @@ RSpec.describe 'Typing while the server pushes a render', type: :system, js: tru
     end
   end
 
+  it 'clears a field whose pending update a click sends, when the action resets it' do
+    find_field('draft-input').send_keys('Buy milk')
+    click_button 'Post'
+
+    expect(page).to have_selector('li', text: 'Buy milk', wait: 5)
+    expect(page).to have_field('draft-input', with: '')
+  end
+
   it 'keeps what was typed while its own update was on its way, and sends it' do
     find_field('slow-draft-input').send_keys('hel')
     expect(page).to have_selector('[data-testid="slow-draft-input"][live-loading]', wait: 5)

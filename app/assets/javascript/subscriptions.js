@@ -131,6 +131,55 @@ function isTypedField(element) {
 }
 
 /**
+ * @param {Element} element
+ * @returns {HTMLFormElement|null} The form a field belongs to; a form's own
+ *   form property is a control it holds named "form"
+ */
+function formOf(element) {
+  const form = element instanceof HTMLFormElement ? null : element.form
+  return form instanceof HTMLFormElement ? form : null
+}
+
+/**
+ * Whether a reply that answers these forms and triggers answers the field:
+ * it is one of them, inside one, or tied with form= to an answered form.
+ * @param {Set<Element>} answered
+ * @param {HTMLInputElement|HTMLTextAreaElement} field
+ * @returns {boolean}
+ */
+function answersField(answered, field) {
+  return withinAny(field, answered) || answered.has(formOf(field))
+}
+
+/**
+ * Whether a reply to a field's own live-reactive update renders back what
+ * it sent, or no value at all for a field that renders none.
+ * @param {HTMLInputElement|HTMLTextAreaElement} fromEl
+ * @param {HTMLInputElement|HTMLTextAreaElement} toEl
+ * @param {string|undefined} sent
+ * @returns {boolean}
+ */
+function echoes(fromEl, toEl, sent) {
+  return sent !== undefined && (toEl.defaultValue === sent || (!rendersValue(fromEl) && !rendersValue(toEl)))
+}
+
+/**
+ * Whether the element is one of the given elements or inside one.
+ * @param {Element} element
+ * @param {Set<Element>} ancestors
+ * @returns {boolean}
+ */
+function withinAny(element, ancestors) {
+  for (let node = element; node; node = node.parentElement) {
+    if (ancestors.has(node)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
  * Whether the template renders a value for the field.
  * @param {HTMLInputElement|HTMLTextAreaElement} field
  * @returns {boolean}
@@ -933,16 +982,17 @@ class Subscription {
       return
     }
 
+    // What reactive writes sent is kept until the replies to them have all come
     if (this.#controller?.inFlight === 1) {
       this.#renderCountAtSend = this.#componentState.renderCount
-    }
-
-    // Only a reply to live-reactive updates alone can be an echo
-    if (message.messages.every(({ _action }) => _action === '_reactive')) {
-      message.messages.forEach(({ name, value }) => this.#sentValues.set(name, value))
-    } else {
       this.#sentValues.clear()
     }
+
+    message.messages.forEach(({ _action, name, value }) => {
+      if (_action === '_reactive') {
+        this.#sentValues.set(name, value)
+      }
+    })
 
     if (!this.#confirmed || !this.#subscription.send(message)) {
       this.#pending.push(message)
@@ -1123,11 +1173,21 @@ class Subscription {
    * Morph the last render in again if renders arrived after the first
    * in-flight message went out: the pending elements skipped them. For a
    * loading state that ended without a render to apply.
+   * @param {Set<Element>|null} [answered] - The forms and triggers the reply that ended it answered
    */
-  catchUp() {
+  catchUp(answered = null) {
     if (this.#componentState.renderCount !== this.#renderCountAtSend) {
-      this.#handleRefresh(null)
+      this.#handleRefresh(null, { answered })
     }
+  }
+
+  /**
+   * The forms and triggers waiting on a reply, which the next reply answers.
+   * @returns {Set<Element>}
+   * @private
+   */
+  #awaitingReply() {
+    return new Set(this.#controller.element.querySelectorAll('[live-loading]:not([data-live-id-value])'))
   }
 
   /**
@@ -1180,11 +1240,12 @@ class Subscription {
       // the server says one was this message's, inside its parent's refresh,
       // catching up to it replies
       const missed = this.#componentState.renderCount !== this.#renderCountAtSend
+      const answered = this.#controller ? this.#awaitingReply() : null
 
       if (data['_rendered'] && missed && this.#controller?.inFlight === 1) {
         this.#handleRefresh(null, { reply: true })
       } else if (this.#controller?.finishLoading()) {
-        this.catchUp()
+        this.catchUp(answered)
       }
     }
 
@@ -1261,7 +1322,7 @@ class Subscription {
    *   which never answers an inline child
    * @private
    */
-  #handleRefresh(refresh, { reply = false, legacy = false } = {}) {
+  #handleRefresh(refresh, { reply = false, legacy = false, answered: given = null } = {}) {
     // If we're getting a refresh we must be connected
     this.#handleStatus('subscribed')
 
@@ -1273,8 +1334,11 @@ class Subscription {
     // A focused field whose form or trigger awaits a reply takes its value,
     // unless that echoes what the field itself sent; read before the restore
     const focused = document.activeElement
-    const awaiting = focused?.closest('[live-loading]:not([data-live-id-value])')
+    const awaiting = focused?.closest('[live-loading]:not([data-live-id-value])') ??
+      (focused && formOf(focused)?.hasAttribute('live-loading') ? formOf(focused) : null)
     const sent = awaiting === focused ? this.#sentValues.get(focused.name) : undefined
+    // A reply answers the forms and triggers that were waiting on it; their fields take the server's values
+    const answered = given ?? (reply ? this.#awaitingReply() : new Set())
 
     // Restore live-loading / live-disable-with state before morphing so the
     // morph applies the server-rendered truth on top of the original DOM.
@@ -1289,7 +1353,8 @@ class Subscription {
     const rootElement = this.#controller.element
     const stillLoading = this.#controller.isLoading
     const childResults = refresh?.c || {}
-    const morphing = { rootElement, stillLoading, childResults, legacy, focused, awaiting, sent }
+    const sentValues = this.#sentValues
+    const morphing = { rootElement, stillLoading, childResults, legacy, focused, awaiting, sent, answered, sentValues }
 
     const loops = refresh ? this.#componentState.applyRowOps(refresh) : null
 
@@ -1348,8 +1413,9 @@ class Subscription {
    * @returns {Object} morphdom options that keep what the page must keep
    * @private
    */
-  #morphOptions({ rootElement, stillLoading, childResults, legacy, focused, awaiting, sent }) {
+  #morphOptions({ rootElement, stillLoading, childResults, legacy, focused, awaiting, sent, answered = new Set(), sentValues }) {
     let keepFocusedValue = false
+    const keepEdited = new Set()
 
     return {
       // Preserve elements marked with live-ignore attribute
@@ -1362,9 +1428,11 @@ class Subscription {
           return false
         }
 
-        // Keep elements that are still awaiting a server response untouched
-        // (the root is handled above so the rest of the tree still morphs)
-        if (stillLoading && fromEl !== rootElement && fromEl.hasAttribute('live-loading')) {
+        // Keep elements that are still awaiting a server response untouched, and
+        // fields tied to such a form with form= (the root is handled above so the
+        // rest of the tree still morphs)
+        if (stillLoading && fromEl !== rootElement &&
+          (fromEl.hasAttribute('live-loading') || formOf(fromEl)?.hasAttribute('live-loading'))) {
           return false
         }
 
@@ -1391,12 +1459,17 @@ class Subscription {
 
           keepFocusedValue = isTypedField(fromEl) &&
             (awaiting ? echoed : fromEl.defaultValue === toEl.defaultValue)
+        } else if (isTypedField(fromEl) && fromEl.value !== fromEl.defaultValue && (answered.has(fromEl)
+          ? echoes(fromEl, toEl, sentValues?.get(fromEl.name))
+          : !answersField(answered, fromEl) && fromEl.defaultValue === toEl.defaultValue)) {
+          // Typed into and left, while the server's value stayed the same or echoed what it sent
+          keepEdited.add(fromEl)
         }
 
         return true
       },
-      // Skipping its children skips morphdom's value sync, so the focused
-      // field keeps what the user typed
+      // Skipping its children skips morphdom's value sync, so the field
+      // keeps what the user typed
       onBeforeElChildrenUpdated(fromEl, toEl) {
         // morphdom updates a textarea's text node, which an empty one lacks;
         // once typed into, setting it leaves the value alone
@@ -1404,7 +1477,7 @@ class Subscription {
           fromEl.defaultValue = toEl.defaultValue
         }
 
-        return !(keepFocusedValue && fromEl === focused)
+        return !((keepFocusedValue && fromEl === focused) || keepEdited.has(fromEl))
       },
       // Use stable keys for better morphing performance and state preservation
       getNodeKey(node) {

@@ -1902,6 +1902,26 @@ describe('SubscriptionManager', () => {
       expect(chat.button().disabled).toBe(false)
     })
 
+    it('resets a field that is not focused on the reply to the form it was submitted from', () => {
+      const chat = mountComposer({ draft: '' })
+      chat.input().value = 'hello'
+      chat.button().focus()
+      chat.submit()
+
+      chat.render({ _reply: true })
+
+      expect(chat.input().value).toBe('')
+    })
+
+    it('keeps what was typed into a field that is not focused through a render that answers nothing', () => {
+      const chat = mountComposer({ draft: '' })
+      chat.input().value = 'hello'
+
+      chat.render({ _reply: false })
+
+      expect(chat.input().value).toBe('hello')
+    })
+
     it('resets a focused field on the reply to the form it was submitted from', () => {
       const chat = mountComposer({ draft: '' })
       chat.input().focus()
@@ -2462,13 +2482,31 @@ describe('SubscriptionManager', () => {
       expect(chat.field().value).toBe('')
     })
 
-    it('leaves a field that is not focused to the server as before', () => {
+    it('keeps what the user typed into a field that is not focused through a refresh that leaves its value alone', () => {
       const chat = mountChat(input, 'hel')
       chat.field().value = 'hello'
 
       chat.messageArrives(2)
 
-      expect(chat.field().value).toBe('hel')
+      expect(chat.field().value).toBe('hello')
+    })
+
+    it('keeps what the user typed into a textarea that is not focused through a refresh that leaves its value alone', () => {
+      const chat = mountChat(textarea, 'hel')
+      chat.field().value = 'hello'
+
+      chat.messageArrives(2)
+
+      expect(chat.field().value).toBe('hello')
+    })
+
+    it('takes a value the server changed in a field that is not focused', () => {
+      const chat = mountChat(input, 'hel')
+      chat.field().value = 'hello'
+
+      chat.valueChanges('bye')
+
+      expect(chat.field().value).toBe('bye')
     })
 
     it.each([

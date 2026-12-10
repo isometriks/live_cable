@@ -1,0 +1,11 @@
+<div>
+  <span data-testid="ticks"><%= ticks %></span>
+  <span data-testid="saved"><%= saved %></span>
+  <button live-action="tick" data-testid="tick">Tick</button>
+  <form live-form="save">
+    <input name="description" data-testid="description">
+    <input name="price" data-testid="price">
+    <button type="button" live-action="tick" data-testid="recalculate">Recalculate</button>
+    <button data-testid="save">Save</button>
+  </form>
+</div>

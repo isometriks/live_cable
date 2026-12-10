@@ -177,6 +177,18 @@ describe('live controller', () => {
       ])
     })
 
+    it('marks a field whose pending update an action sends as waiting on its reply', async () => {
+      await mount(`${volume}<button data-action="live#action_$save">Save</button>`, '["save"]')
+      vi.useFakeTimers()
+      const [range, number] = document.querySelectorAll('input')
+
+      input(range, '50')
+      document.querySelector('button').click()
+
+      expect(range.hasAttribute('live-loading')).toBe(true)
+      expect(number.hasAttribute('live-loading')).toBe(false)
+    })
+
     it('keeps a firing update in its place among the pending ones', async () => {
       await mount(volume)
       vi.useFakeTimers()
