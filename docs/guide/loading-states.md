@@ -104,7 +104,7 @@ input[live-loading] {
 If several messages are in flight at once (for example, two different buttons clicked in quick succession), the loading state is only cleared after **all** of them have been answered.
 
 ::: info Server-pushed updates
-A re-render the component didn't ask for — a `stream_from` broadcast, or a shared variable changed by another component's action — is not a response. It is morphed in as usual, except for the elements awaiting a reply: they keep their `live-loading` and `live-disable-with` state, and catch up once the loading state ends, so another user's chat message can't re-enable your Send button before your own message has been answered. The same holds for a component nested in another: a re-render of the parent leaves the child's pending elements, and the `live-loading` on its root, alone until the child is answered. A parent's render that moves the child, as reordering a list does, ends the child's loading state early, and the child catches up with it then.
+A re-render the component didn't ask for — a `stream_from` broadcast, or a shared variable changed by another component's action — is not a response. It is morphed in as usual, except for the elements awaiting a reply: they keep their `live-loading` and `live-disable-with` state, and catch up once the loading state ends, so another user's chat message can't re-enable your Send button before your own message has been answered. The same holds for a component nested in another: a re-render of the parent leaves the child's pending elements, and the `live-loading` on its root, alone until the child is answered. A parent's render that moves the child, as reordering a list does, leaves its loading state as it is too.
 :::
 
 ## While the Connection Is Down

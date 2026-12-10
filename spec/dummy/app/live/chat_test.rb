@@ -10,10 +10,17 @@ module Live
     reactive :slow_draft, -> { '' }, writable: true
     reactive :search, -> { '' }, writable: true
 
+    actions :post
+
     after_connect :listen
 
     # Leaves time to type while the update is on its way
     before_dispatch { sleep 0.5 if current_dispatch.name == :slow_draft }
+
+    def post
+      messages << draft
+      self.draft = ''
+    end
 
     private
 

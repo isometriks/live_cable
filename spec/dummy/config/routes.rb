@@ -5,6 +5,7 @@ Dummy::Application.routes.draw do
 
   root 'home#index'
   get '/counter', to: 'home#counter'
+  get '/comment_threads', to: 'home#comment_threads'
   get '/children', to: 'home#children'
   get '/table_rows', to: 'home#table_rows'
   get '/shelf', to: 'home#shelf'
@@ -16,6 +17,7 @@ Dummy::Application.routes.draw do
   get '/checklist', to: 'home#checklist'
   get '/compound', to: 'home#compound'
   get '/plain_erb', to: 'home#plain_erb'
+  get '/draft_form', to: 'home#draft_form'
   get '/plain_guard', to: 'home#plain_guard'
   get '/render_component', to: 'home#render_component'
   get '/loading', to: 'home#loading'

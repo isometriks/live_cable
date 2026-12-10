@@ -23,6 +23,7 @@ class HomeController < ApplicationController
   end
 
   def counter; end
+  def comment_threads; end
   def children; end
   def table_rows; end
   def shelf; end
@@ -34,6 +35,7 @@ class HomeController < ApplicationController
   def checklist; end
   def compound; end
   def plain_erb; end
+  def draft_form; end
   def plain_guard; end
   def render_component; end
   def loading; end

@@ -149,6 +149,10 @@ block used to be an HTML string, and later renders send diffs of it; read
   batch, such as a click that followed a `live-reactive` write to a variable
   that isn't `writable:`, are no longer run against a component the client
   has already replaced with the error.
+- A render keeps what the user typed into any text field whose server value
+  hasn't changed, not only the focused one. A field the server doesn't track
+  is cleared only by a reply that answers the form it was submitted from. The
+  reply to a button or another field in the same form leaves it as typed.
 - A `live-defaults` blob is now bound to the component's name and id
   separately. A blob a 0.5 server signed still applies, so pages open across
   the upgrade keep their defaults, unless its live id reads as two
@@ -228,6 +232,21 @@ block used to be an HTML string, and later renders send diffs of it; read
 
 ### Fixed
 
+- **A render reset every field of a half-filled form except the focused
+  one.** (npm) Only the focused field kept what was typed; every other text
+  field took the server's rendered value back, so a description typed before
+  moving on to its price was lost to a render the user didn't ask for, such
+  as a `stream_from` broadcast or another action. A field the user typed into
+  now keeps its text while the server's value for it is unchanged. The reply
+  to the form it was submitted from, a field tied to it with `form=`
+  included, still applies the server's value, so a form is still cleared
+  after a submit, even when the reply only adds rows to a keyed loop or the
+  form holds a child component's fields. So does the reply to a click that
+  sent a debounced field's pending update with it, and the reply to a child
+  component's form after its parent's render moved it, which also no longer
+  re-enables the child's `live-disable-with` button early. The reply to a
+  button or a `live-reactive` field in the same form leaves the other fields
+  as typed.
 - **Defaults signed for one component could be replayed onto another whose
   name and id joined to the same live id.** (gem) The blob was bound to
   `component/id` as one string, which `counter` with id `deep/1` and

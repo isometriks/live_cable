@@ -1,0 +1,8 @@
+<div>
+  <button live-action="reverse" data-testid="reverse">Reverse</button>
+  <ul>
+    <% order.each do |key| %>
+      <li live-key="<%= key %>"><%= live('comment_thread', id: "thread-#{key}", key:) %></li>
+    <% end %>
+  </ul>
+</div>

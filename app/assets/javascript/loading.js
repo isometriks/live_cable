@@ -98,6 +98,18 @@ export default class LoadingState {
   }
 
   /**
+   * Mark an element as waiting on the messages in flight, such as a field
+   * whose debounced update goes out with them; restored with the rest.
+   *
+   * @param {Element} element
+   */
+  mark(element) {
+    if (this.active && element !== this.#root) {
+      this.#mark(element)
+    }
+  }
+
+  /**
    * Record a server response for this component.
    * Restores the DOM once all in-flight messages have been answered.
    *
