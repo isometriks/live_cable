@@ -2,6 +2,11 @@
   "name": "@isometriks/live_cable",
   "version": "0.5.1",
   "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isometriks/live_cable.git"
+  },
   "files": [
     "app/assets/javascript",
     "CHANGELOG.md"
