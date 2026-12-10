@@ -149,6 +149,16 @@ block used to be an HTML string, and later renders send diffs of it; read
   batch, such as a click that followed a `live-reactive` write to a variable
   that isn't `writable:`, are no longer run against a component the client
   has already replaced with the error.
+- A `live-defaults` blob is now bound to the component's name and id
+  separately. A blob a 0.5 server signed still applies, so pages open across
+  the upgrade keep their defaults, unless its live id reads as two
+  components' ids (`counter` with id `deep/1` and `counter/deep` with id
+  `1`); such a component reconnects without its defaults until the page is
+  reloaded. Because the blob changes, a Turbo visit from a page rendered
+  before the upgrade to one rendered after builds its components again.
+- `LiveCable::DefaultsSigner.sign` and `.verify` take the component's name
+  and id as separate arguments instead of its live id. A test that reads a
+  page's defaults back calls `verify(blob, component, id)`.
 
 ### Changed
 
@@ -218,6 +228,13 @@ block used to be an HTML string, and later renders send diffs of it; read
 
 ### Fixed
 
+- **Defaults signed for one component could be replayed onto another whose
+  name and id joined to the same live id.** (gem) The blob was bound to
+  `component/id` as one string, which `counter` with id `deep/1` and
+  `counter/deep` with id `1` share, so a page's blob for one set the other's
+  non-writable variables when the client subscribed it. The blob now binds
+  the name and the id separately. A blob a 0.5 server signed is accepted only
+  when its live id names one component, so it can't be replayed either.
 - **A component built again from new defaults could leave its inline children
   garbled or keeping the previous defaults' state.** On a Turbo Drive visit,
   ActionCable could run the new parent's subscribe before some of its old

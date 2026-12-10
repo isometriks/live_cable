@@ -364,13 +364,14 @@ variable is writable only if every class that shares the name declares it
 A top-level component's defaults travel through the page and come back from
 the browser when it subscribes, so they are signed: the `live-defaults`
 attribute is an opaque blob, signed with a key derived from `secret_key_base`
-and bound to the component's `live_id`. A blob that has been edited, was never
-signed, or was issued to a different `live_id` applies no defaults at all.
-That is what makes it safe to seed a non-writable variable from a default -
-`reactive :user, ->(c) { User.find(c.defaults[:user_id]) }`. The `live_id`
-is the component name and id joined by a slash, so keep slashes out of ids
-built from user input: `counter` with id `deep/1` and `counter/deep` with id
-`1` share one.
+and bound to the component's name and id. A blob that has been edited, was
+never signed, or was issued to a different component or id applies no defaults
+at all, even one whose `live_id` reads the same, such as `counter` with id
+`deep/1` and `counter/deep` with id `1`. That is what makes it safe to seed a
+non-writable variable from a default -
+`reactive :user, ->(c) { User.find(c.defaults[:user_id]) }`. Two such
+components still share a `live_id`, so one page can't show both; keep slashes
+out of ids built from user input.
 
 The blob is signed, not encrypted: anyone who can see the page can decode
 the defaults, so never pass a secret, and keep them small. It is JSON, so a

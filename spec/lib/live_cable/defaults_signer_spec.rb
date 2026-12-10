@@ -3,55 +3,85 @@
 require 'rails_helper'
 
 RSpec.describe LiveCable::DefaultsSigner do
-  let(:live_id) { 'counter/c1' }
+  let(:component) { 'counter' }
+  let(:id) { 'c1' }
 
-  it 'round-trips signed defaults bound to a live_id' do
-    blob = described_class.sign({ count: 5, step: 2 }, live_id)
+  it 'round-trips signed defaults bound to a component and id' do
+    blob = described_class.sign({ count: 5, step: 2 }, component, id)
 
-    expect(described_class.verify(blob, live_id)).to eq('count' => 5, 'step' => 2)
+    expect(described_class.verify(blob, component, id)).to eq('count' => 5, 'step' => 2)
   end
 
   # The client compares blobs to tell whether a component's defaults changed
   it 'signs the same defaults to the same blob whatever order they were given in' do
-    expect(described_class.sign({ count: 5, step: 2 }, live_id)).
-      to eq(described_class.sign({ 'step' => 2, count: 5 }, live_id))
+    expect(described_class.sign({ count: 5, step: 2 }, component, id)).
+      to eq(described_class.sign({ 'step' => 2, count: 5 }, component, id))
   end
 
   it 'signs equal nested hashes to the same blob whatever order their keys were given in' do
     one = { filters: { a: 1, b: { y: 2, z: 3 } }, rows: [{ id: 1, name: 'x' }] }
     two = { filters: { b: { z: 3, y: 2 }, a: 1 }, rows: [{ name: 'x', id: 1 }] }
 
-    expect(described_class.sign(one, live_id)).to eq(described_class.sign(two, live_id))
+    expect(described_class.sign(one, component, id)).to eq(described_class.sign(two, component, id))
   end
 
   it 'returns an empty hash for a blank blob' do
-    expect(described_class.verify(nil, live_id)).to eq({})
-    expect(described_class.verify('', live_id)).to eq({})
+    expect(described_class.verify(nil, component, id)).to eq({})
+    expect(described_class.verify('', component, id)).to eq({})
   end
 
   it 'returns an empty hash for a blob that is not a string' do
-    expect(described_class.verify({ 'count' => 5 }, live_id)).to eq({})
-    expect(described_class.verify([1], live_id)).to eq({})
-    expect(described_class.verify(5, live_id)).to eq({})
+    expect(described_class.verify({ 'count' => 5 }, component, id)).to eq({})
+    expect(described_class.verify([1], component, id)).to eq({})
+    expect(described_class.verify(5, component, id)).to eq({})
   end
 
   it 'rejects a tampered blob' do
-    blob = described_class.sign({ count: 5 }, live_id)
+    blob = described_class.sign({ count: 5 }, component, id)
     tampered = "#{blob}x"
 
-    expect(described_class.verify(tampered, live_id)).to eq({})
+    expect(described_class.verify(tampered, component, id)).to eq({})
+  end
+
+  it "doesn't verify a blob for one component and id as another pair whose joined names read the same" do
+    blob = described_class.sign({ count: 5 }, 'counter', 'deep/1')
+
+    expect(described_class.verify(blob, 'counter/deep', '1')).to eq({})
+  end
+
+  context 'with a blob a 0.5 server signed, bound to the joined live id' do
+    def legacy_blob(live_id, defaults)
+      described_class.send(:verifier).
+        generate({ 'live_id' => live_id, 'defaults' => defaults }, purpose: described_class::PURPOSE)
+    end
+
+    it 'still verifies it when only one way of reading the live id names a component' do
+      expect(described_class.verify(legacy_blob('counter/c1', { 'count' => 5 }), 'counter', 'c1')).to eq('count' => 5)
+    end
+
+    it 'still verifies it for a component with no id or an id that starts with a slash' do
+      expect(described_class.verify(legacy_blob('counter/', { 'count' => 5 }), 'counter', '')).to eq('count' => 5)
+      expect(described_class.verify(legacy_blob('counter//x', { 'count' => 5 }), 'counter', '/x')).to eq('count' => 5)
+    end
+
+    it "verifies it neither way when the live id reads as two components' ids" do
+      blob = legacy_blob('counter/deep/1', { 'count' => 5 })
+
+      expect(described_class.verify(blob, 'counter', 'deep/1')).to eq({})
+      expect(described_class.verify(blob, 'counter/deep', '1')).to eq({})
+    end
   end
 
   it 'rejects a blob bound to a different live_id (no replay onto another component)' do
-    blob = described_class.sign({ count: 5 }, live_id)
+    blob = described_class.sign({ count: 5 }, component, id)
 
-    expect(described_class.verify(blob, 'counter/other')).to eq({})
+    expect(described_class.verify(blob, 'counter', 'other')).to eq({})
   end
 
   it 'signs the JSON form of each default' do
-    blob = described_class.sign({ at: Time.utc(2026, 1, 1), kind: :open }, live_id)
+    blob = described_class.sign({ at: Time.utc(2026, 1, 1), kind: :open }, component, id)
 
-    expect(described_class.verify(blob, live_id)).to eq('at' => '2026-01-01T00:00:00.000Z', 'kind' => 'open')
+    expect(described_class.verify(blob, component, id)).to eq('at' => '2026-01-01T00:00:00.000Z', 'kind' => 'open')
   end
 
   describe '.round_trip' do
@@ -65,7 +95,7 @@ RSpec.describe LiveCable::DefaultsSigner do
 
     it 'orders nested keys as the verified blob does' do
       defaults = { filters: { b: 2, a: { z: 1, y: 2 } }, rows: [{ name: 'x', id: 1 }] }
-      verified = described_class.verify(described_class.sign(defaults, live_id), live_id)
+      verified = described_class.verify(described_class.sign(defaults, component, id), component, id)
 
       round_tripped = described_class.round_trip(defaults, Live::Counter)
 
@@ -213,7 +243,7 @@ RSpec.describe LiveCable::DefaultsSigner do
       component = Live::Counter.new('c1')
 
       # A value the client fabricated (not signed by the server)
-      component.defaults = described_class.verify('not-a-valid-blob', component.live_id)
+      component.defaults = described_class.verify('not-a-valid-blob', component.class.component_string, component.id)
       component.apply_defaults
 
       expect(component.count).to eq(0)
@@ -221,9 +251,9 @@ RSpec.describe LiveCable::DefaultsSigner do
 
     it 'still applies legitimately signed server defaults' do
       component = Live::Counter.new('c1')
-      blob = described_class.sign({ count: 99 }, component.live_id)
+      blob = described_class.sign({ count: 99 }, component.class.component_string, component.id)
 
-      component.defaults = described_class.verify(blob, component.live_id)
+      component.defaults = described_class.verify(blob, component.class.component_string, component.id)
       component.apply_defaults
 
       expect(component.count).to eq(99)
