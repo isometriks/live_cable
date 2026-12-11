@@ -263,7 +263,7 @@ tracked like any other read.
 
 ## Control Blocks
 
-An `if`, `unless`, `case`, `for`, `while` or `until` at the top of a template, and a block that iterates (`each`, `each_with_index`, `times`, `find_each` and the like), is compiled into a structure rather than an HTML string. Its markup is split at compile time into static strings, one list per branch and one per loop body, and the part carries only the values that fill the gaps:
+An `if`, `unless`, `case`, `for`, `while` or `until` at the top level of a template (not nested inside another block), and a block that iterates, is compiled into a structure rather than an HTML string. The iterating methods are `each`, `each_with_index`, `each_with_object`, `each_slice`, `each_cons`, `each_pair`, `each_key`, `each_value`, `each_entry`, `reverse_each`, `find_each`, `times`, `upto`, `downto` and `step`; a chained iterator such as `each.with_index`, or `map`, renders as HTML, so use `each_with_index`. Its markup is split at compile time into static strings, one list per branch and one per loop body, and the part carries only the values that fill the gaps:
 
 ```erb
 <ul>
@@ -327,6 +327,14 @@ A part that re-ran to the HTML the client already holds counts as unchanged. The
 ### Row Keys
 
 Rows are matched by key when the loop body renders a single element with an `id` or `live-key` attribute that contains Ruby, as in the example above. The key is read before the row renders, so its Ruby may only read the loop's own variables: `todo.id`, `todo[:id]`, `"todo-#{todo.id}"` or `dom_id(todo)` all work, while something like `cycle('a', 'b')` or `n += 1` leaves the loop unkeyed. Without a key, rows are matched by position, which is still correct but sends every row after an insertion or removal. If two rows render the same key, that render matches by position.
+
+A body that is only a `live(...)` call has no element to key, so its rows go by position. Wrap the call in an element with a key:
+
+```erb
+<% todos.each do |todo| %>
+  <div live-key="<%= todo[:id] %>"><%= live('todo_card', id: todo[:id], todo:) %></div>
+<% end %>
+```
 
 ### What Stays HTML
 
@@ -431,8 +439,10 @@ A child can render wherever its root element is valid HTML. A child whose root i
 The `ComponentState` JavaScript class stores:
 
 - `#partsByTemplate` - Parts for each template (for compound components)
+- `#staticsByTemplate` - The control blocks' static markup for each template
 - `#lastTemplate` - Which template was last used
 - `#element` - The DOM element reference
+- A count of its renders, which a parent's morph uses to leave out a child with nothing new
 
 When a component subscribes, it can reuse existing `ComponentState` if the element matches.
 

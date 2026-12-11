@@ -235,8 +235,11 @@ one from the request that opened the socket. A template can rely on:
 
 It can't rely on:
 
-- Anything the page's controller did. Its `before_action`s don't run over the
-  socket, and its instance variables aren't there.
+- Anything the page's controller did, or has. Socket renders run as
+  `ApplicationController`, whatever controller served the page: the page's
+  controller's `before_action`s don't run, its instance variables aren't
+  there, and a helper or `helper_method` only another controller declares
+  isn't available.
 - The page's path for anything but display. The client says which page it is
   on, and nothing checks it, so authorize from the session and the
   component's own state, not from `params` or `request.path`.

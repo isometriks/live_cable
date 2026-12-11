@@ -102,15 +102,16 @@ instead of being replaced with the default error markup:
 module Live
   class Dashboard < LiveCable::Component
     reactive :error_message, -> { nil }
+    reactive :data, -> { nil }
 
     rescue_from MyService::NetworkError do |error|
       self.error_message = "Service temporarily unavailable"
       Rails.logger.warn("MyService failed: #{error.message}")
     end
 
-    actions :refresh
+    actions :reload
 
-    def refresh
+    def reload
       self.data = MyService.fetch # may raise MyService::NetworkError
     end
   end
@@ -178,7 +179,7 @@ its loading state and unsubscribes. It then dispatches a bubbling
 
 A child its parent renders inline with `live(...)` is refused on its own,
 including when it refuses in its template while the parent renders it: the
-parent renders on without it, and its other children carry on. While the
+parent's render goes on, keeping the child as the page last showed it, and its other children carry on. While the
 parent keeps rendering it, the parent's renders don't build it again, and the
 client keeps showing it refused, as it last rendered. Once the parent stops
 rendering it, or the page is loaded again, it is built afresh. A child that
@@ -195,8 +196,10 @@ Check access for the page in its controller, and refuse from the component
 for what changes while the page is open.
 
 That's the same event, and the same status, as for a
-[refused socket](/guide/architecture#a-refused-socket), which fires on
-`document`, so one handler covers both:
+[refused socket](/guide/architecture#a-refused-socket). A refused socket
+fires one `live:refused` on `document` only, not on each component, so
+listen on `document` to cover both; a listener on a component's element
+hears only that component's own refusal:
 
 ```javascript
 document.addEventListener('live:refused', (event) => {

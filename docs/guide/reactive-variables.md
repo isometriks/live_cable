@@ -246,9 +246,10 @@ result re-renders when it changes, without holding the rows between renders:
 module Live
   class Timesheet < LiveCable::Component
     reactive :day, -> { Date.current }
+    reactive :user_id
 
     reactive_query :entries, -> { Entry.where(spent_on: day).includes(:project).order(:created_at) } do |relation|
-      relation.sort_by { |entry| [entry.user_id == current_user.id ? 0 : 1, entry.created_at] }
+      relation.sort_by { |entry| [entry.user_id == user_id ? 0 : 1, entry.created_at] }
     end
 
     actions :stop, :next_day
@@ -271,8 +272,9 @@ module Live
 end
 ```
 
+The page renders it with `live('timesheet', id: 'today', user_id: current_user.id)`.
 The lambda runs on the component and must return an `ActiveRecord::Relation`;
-an association such as `-> { current_user.entries }` counts. Each read builds
+an association such as `-> { Project.find(project_id).entries }` counts. Each read builds
 a fresh relation from it, so an association already loaded on the record, or
 a relation the lambda returns already loaded, is queried again rather than
 reused. The optional block runs on the component too and receives the
@@ -281,6 +283,13 @@ relation; with no block, `entries` returns the loaded relation. Templates call
 through a method in the component's file such as `total_hours`, re-renders
 when it changes. In a plain `.html.erb` template, call `component.entries`: a
 query isn't a template local the way a reactive variable is.
+
+The lambda and the block also run for the page load, before the component has
+connected, so they can't read connection identifiers such as `current_user`
+(see [During the HTTP Prerender](/guide/lifecycle-callbacks#during-the-http-prerender)).
+Take what they need from the component's defaults or its own state, as
+`user_id` above does. `after_connect` runs only once connected, so the
+`stream_from` there can read `current_user`.
 
 - **One query per render.** The first read in a render runs the query and the
   block, and later reads in that render get the same result. Nothing is kept
@@ -476,9 +485,12 @@ Passing a reactive value, an element of one, or a collection built from one to a
 
 ```erb
 <% todos.each do |todo| %>
-  <%= live('todo_card', id: todo[:id], todo:) %>
+  <div live-key="<%= todo[:id] %>"><%= live('todo_card', id: todo[:id], todo:) %></div>
 <% end %>
 ```
+
+The wrapping element's `live-key` keys the loop's rows, so adding a card sends
+only that card; see [Row Keys](/guide/partial-rendering#row-keys).
 
 When `TodoCard` runs `todo[:done] = true`, the list re-renders as well. The other direction works too: when the list runs `todos.first[:done] = true`, or another child changes an element the card shares, the list re-renders the part that renders the card, and the card re-renders with it. Each time the parent renders a `live(...)` call again, the child checks each Array or Hash it was given, and re-renders what reads one whose contents, or a record in them, changed since the parent last rendered the call. A change that doesn't re-render the call, such as one to a variable that part doesn't read, doesn't reach the child until it does. A collection built in the template stays the one the child was first given: changes to its elements show, but an element added to the source doesn't. A child's tracking is set when it's created. A child created while two reactive collections hold its element, as after `pinned << todos.find { ... }`, marks both; one created before then marks only the collection it came from. A collection of plain values, such as `todos.map { |todo| todo[:id] }`, is passed as is.
 

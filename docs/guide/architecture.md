@@ -283,7 +283,7 @@ This works fine but sends redundant static HTML on every update.
 
 #### How It Works
 
-1. **Template compiled into parts** at boot time
+1. **Template compiled into parts** the first time it renders, and cached like any Rails template
 2. **Dependencies tracked** using static analysis
 3. **Only changed parts sent** over WebSocket
 4. **Client reconstructs HTML** from partial updates
@@ -312,7 +312,7 @@ A render whose only changes are [row ops](/guide/partial-rendering#row-ops) on k
 ### Special Attributes
 
 - **`live-ignore`**: Skip updating this element and its children, such as a `<turbo-frame>` Turbo navigates or a third-party widget (see [`live-ignore`](/api/helpers#live-ignore))
-- **`live-key`**: Identity hint for list items (preserves DOM elements during reordering)
+- **`live-key`**: Identity hint for list items (preserves DOM elements during reordering), and in a `.live.erb` loop the key of its rows (see [Row Keys](/guide/partial-rendering#row-keys))
 
 Example:
 ```erb

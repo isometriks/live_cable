@@ -200,7 +200,7 @@ Prevents LiveCable from updating an element and its children during re-renders.
 - Preventing updates to specific sections
 - Keeping a `<turbo-frame>` that Turbo navigates
 
-Every re-render morphs the whole component from the HTML the server rendered, so markup other code changed inside it goes back to the server's on the component's next render, even one that changes nothing near it. That includes a Turbo Frame: after a link inside a `<turbo-frame>` the component renders loads new content into it, the next render puts the template's original frame back. Put `live-ignore` on the frame, or render it outside the component.
+A render morphs the component from the HTML the server rendered, all of it unless it only [patched rows in place](/guide/partial-rendering#patching-rows-in-place), so markup other code changed inside it goes back to the server's on a later render, even one that changes nothing near it. That includes a Turbo Frame: after a link inside a `<turbo-frame>` the component renders loads new content into it, the next render puts the template's original frame back. Put `live-ignore` on the frame, or render it outside the component.
 
 A component rendered inside another doesn't need `live-ignore`. The parent's render holds a placeholder where the child goes, and LiveCable fills it with the child's own latest render, so a parent's re-render shows each child as the child last rendered.
 
@@ -223,6 +223,8 @@ Provides identity hints for list items to preserve DOM elements during reorderin
 - Lists that can be reordered
 - Dynamic lists where items can be added/removed
 - When you want to preserve input focus or other element state
+
+In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body renders also keys its rows, so the server sends only the rows that changed and the client patches them in place. See [Row Keys](/guide/partial-rendering#row-keys).
 
 **Best practices:**
 - Use stable identifiers (database IDs, UUIDs)
