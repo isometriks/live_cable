@@ -57,6 +57,8 @@ npm install @isometriks/live_cable
 
 This will also install the required peer dependencies (`@rails/actioncable`, `@hotwired/stimulus`, and `morphdom`).
 
+Keep the npm package at the same version as the gem, and deploy them together: a client from another release can't read the server's renders. When upgrading, read the *Upgrading* notes for each version in the [CHANGELOG](https://github.com/isometriks/live_cable/blob/main/CHANGELOG.md).
+
 ### Register the LiveController
 
 Register the `LiveController` in your Stimulus application (`app/javascript/controllers/application.js`). The imports are the same regardless of whether you use importmap or a bundler:

@@ -221,10 +221,11 @@ When a component is subscribed:
 7. `after_render` callbacks are called
 
 On subsequent updates (action calls, reactive variable changes):
-1. State changes occur
-2. `before_render` callbacks are called
-3. Component is rendered and broadcast
-4. `after_render` callbacks are called
+1. For a message from the client, `before_dispatch` callbacks are called
+2. State changes occur
+3. `before_render` callbacks are called
+4. Component is rendered and broadcast
+5. `after_render` callbacks are called
 
 When a connected parent renders a child, as part of the parent's broadcast:
 1. `before_render` callbacks are called on the child
@@ -1018,6 +1019,7 @@ The `live-key` attribute acts as a hint for the diffing algorithm to identify el
     -   The key must be unique within the context of the parent element.
     -   `id` attributes are also used as keys if `live-key` is not present, but `live-key` is preferred in loops to avoid ID collisions or valid HTML ID constraints.
     -   Do not use array indices as keys; use a stable identifier from your data (e.g., database ID). If you reorder or add / remove elements from your array the index will no longer match the proper component.
+    -   In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body renders also keys its rows, so the server sends only the rows that changed. See [Row Keys](https://livecable.io/guide/partial-rendering#row-keys).
 
 **Example:**
 
@@ -1355,6 +1357,10 @@ end
 ```
 
 See [Error Handling](https://livecable.io/guide/error-handling).
+
+To stop a component the person may no longer use, call `refuse!(reason)`: the
+component is kept on the page, marked refused, and `live:refused` fires from
+it. See [Refusing a Component](https://livecable.io/guide/error-handling#refusing-a-component).
 
 ### Default Behaviour
 

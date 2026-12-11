@@ -139,6 +139,11 @@ The page is first rendered over plain HTTP, before any component has connected, 
 for that render. A value derived in `before_render` shows its initial value in the prerendered HTML until the
 component connects and renders again.
 
+Connection identifiers such as `current_user` aren't there either: the page load isn't a socket. Initial values,
+`reactive_query` lambdas and blocks, and component methods the template calls run for the page load too, so they must
+not read one; read it in `after_connect`, or pass what they need as a default. A bare `current_user` in the template
+still works on the page load, because it falls through to the view's own helper.
+
 ### When a Component is Unsubscribed
 
 1. `before_disconnect` callbacks run
@@ -159,6 +164,8 @@ closes, the socket's other components are unsubscribed as usual.
 The `connect` event fires once per WebSocket subscription. Within a single page, if Stimulus disconnects and reconnects a controller (for example during a parent re-render that morphs the DOM), the existing subscription is reused and `connect` does **not** fire again.
 
 When navigating to a new page with Turbo Drive, a component that is on both pages keeps its subscription, and `connect` does **not** fire again. It **will** fire on the new page for a component that wasn't on the old one, for one the new page renders with different defaults (it is built again from them, with the children it renders, unless it is in a `data-turbo-permanent` element Turbo carries over), and for every component after a [`live_cable_identity_tag`](/api/helpers#live-cable-identity-tag) change, which reopens the socket.
+
+It also fires for a component a Turbo Frame or Turbo Stream took off the page and a later response brings back, for one a frame, stream or Turbo morph renders with different defaults, and for a refused or rejected component a page renders again. See [Subscription Persistence](/guide/architecture#subscription-persistence).
 :::
 
 This is particularly useful for:

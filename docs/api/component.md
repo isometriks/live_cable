@@ -46,7 +46,7 @@ changes, keeping only its fingerprint between renders. See
 
 **Parameters:**
 - `name` (Symbol) - The reader's name. Templates and component methods call it like any method, and `refresh` and `dirty` take it
-- `scope` (Proc) - Lambda, run on the component, that returns an `ActiveRecord::Relation`, such as a `has_many` association. Anything else, or a model without an `updated_at` column, raises `LiveCable::Error` when the reader runs
+- `scope` (Proc) - Lambda, run on the component, that returns an `ActiveRecord::Relation`, such as a `has_many` association. A lambda that returns anything else, or a relation on a model without an `updated_at` column, raises `LiveCable::Error` when the reader runs; a scope that isn't a proc raises `ArgumentError` when the class loads. It also runs for the page load, before the component connects, so it can't read connection identifiers such as `current_user`
 - `transform` (Block, optional) - Run on the component with the relation, once per render; the reader returns its result. Without it the reader returns the loaded relation
 
 The first read in a render runs the query and the block, and later reads in
@@ -166,7 +166,7 @@ Send data directly to the client.
 
 **Example:**
 ```ruby
-broadcast({ _status: 'loading' })
+broadcast({ _events: [{ name: 'saved', detail: {} }] })
 ```
 
 ### `broadcast_render`
@@ -272,8 +272,10 @@ dirty(:count, :total)
 ### `refresh(*names)`
 
 Check `reactive_query` fingerprints and mark dirty, so their parts re-render,
-only the queries whose result changed. Each name costs one
-`COUNT(*)`/`MAX(updated_at)` query. With no names, checks every
+only the queries whose result changed. Each name costs one query: a
+`COUNT(*)`/`MAX(updated_at)`, or for a relation with `limit` or `offset`
+one that reads the ids and `updated_at` of the rows in its window. With no
+names, checks every
 `reactive_query` on the component. Call it in an action or a `stream_from`
 callback; it raises `LiveCable::Error` during a render and for a name that
 isn't a `reactive_query`. It doesn't see writes that skip `updated_at` or
@@ -392,7 +394,7 @@ passed; one the client subscribed to before its parent rendered it has none. See
 
 ## Accessing Connection Identifiers
 
-Components have access to `identified_by` values from the ActionCable connection via `method_missing` delegation. LiveCable needs no identifier of its own, so declare only your application's:
+Components have access to `identified_by` values from the ActionCable connection via `method_missing` delegation, once connected; the page load isn't a socket, so code that runs for it can't read them (see [During the HTTP Prerender](/guide/lifecycle-callbacks#during-the-http-prerender)). LiveCable needs no identifier of its own, so declare only your application's:
 
 ```ruby
 # In ApplicationCable::Connection

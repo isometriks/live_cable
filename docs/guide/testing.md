@@ -39,7 +39,9 @@ list = live_mount('product_list', at: '/products?page=2') # on a page
 
 Defaults are applied as given. A top-level component gets them back from the
 page as JSON, so a Symbol default arrives as a String; a child gets exactly
-what its parent passes. Pass the values the component would receive.
+what its parent passes. Pass the values the component would receive. `id:`,
+`connection:`, `identifiers:`, `at:` and `raise_errors:` are `live_mount`'s
+own; a default with one of those names can't be passed through it.
 
 Renders run on a request for `http://test.host` with an empty session, as a
 socket's would (see
@@ -56,6 +58,24 @@ counter.live_id     # => "counter/test"
 counter.component   # the underlying Live::Counter instance
 ```
 
+## Reading a Page's Defaults
+
+In a request or system spec, read what the page signed for a component with
+`LiveCable::DefaultsSigner.verify(blob, component, id)`, passing the blob and
+the component's name and id. It returns the defaults as the component gets
+them, with String keys, or `{}` for a blob that was tampered with or signed
+for another component. The server renders the blob as `live-defaults`; in a
+browser the client moves it to `data-live-defaults-value`.
+
+```ruby
+# request spec
+blob = Capybara.string(response.body).find('[live-id="my-counter"]')['live-defaults']
+# system spec
+blob = page.find('[data-live-id-value="my-counter"]')['data-live-defaults-value']
+
+LiveCable::DefaultsSigner.verify(blob, 'counter', 'my-counter') # => { "count" => 10 }
+```
+
 ## Performing Actions
 
 `perform` dispatches an action exactly as `live-action` or `live-form` would from the browser. Params go through a query-string round trip, so your action receives `ActionController::Parameters` with **string values** — just like production:
@@ -66,7 +86,7 @@ counter.perform(:increment)
 form.perform(:update_form, user: { name: 'Alice', email: 'alice@example.com' })
 ```
 
-Actions that aren't whitelisted with `actions` raise `LiveCable::Error`, so a forgotten declaration fails loudly in your tests.
+Actions that aren't whitelisted with `actions` raise `LiveCable::Forbidden`, so a forgotten declaration fails loudly in your tests.
 
 ## Reactive Updates from the Client
 
@@ -114,6 +134,11 @@ counter.perform(:noop)
 
 expect(counter.broadcasts(:_refresh)).to be_empty
 ```
+
+A `_refresh`'s `p` holds each changed part: an HTML string, or for a control
+block its values or a diff of them (see
+[Control Blocks](/guide/partial-rendering#control-blocks)). Assert on
+`rendered` or `rendered_html` rather than on the parts.
 
 A `_refresh` that answers the component's own message carries `_reply: true`;
 one it didn't ask for, from a stream callback or another component changing a

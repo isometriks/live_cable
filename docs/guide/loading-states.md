@@ -38,7 +38,7 @@ button[live-loading] {
 
   <input type="text" name="query" value="<%= query %>" live-reactive live-debounce="300">
 
-  <button live-action="refresh">Refresh</button>
+  <button live-action="reload">Reload</button>
 </div>
 ```
 
