@@ -154,6 +154,8 @@ module LiveCable
       # @param current [Array<String, Hash>]
       # @return [Hash{String => Object}, nil] Changes by index
       def diff_values(prev, current)
+        return nil if prev == current
+
         changes = {}
 
         current.each_with_index do |value, index|
