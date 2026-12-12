@@ -59,7 +59,12 @@ describe('a child its parent moves while the child waits on a reply', () => {
     order.map(key => `<li live-key="${key}"><LiveCable child-live-id="thread/thread-${key}"></LiveCable></li>`).join('') +
     `</ul></div>`
 
-  async function mountThreads() {
+  // The same list sent as a keyed loop, so a render that only reorders it carries row ops
+  const threadRows = (order) => ({ t: 0, r: order.map(key => [key, `<LiveCable child-live-id="thread/thread-${key}"></LiveCable>`]), k: order })
+  const structured = (order) => ['<div live-id="threads" live-component="threads"><ul>', threadRows(order), '</ul></div>']
+  const rowStatics = { 0: ['<li live-key="', '">', '</li>'] }
+
+  async function mountThreads({ keyed = false } = {}) {
     document.body.innerHTML = '<div id="threads-host"></div>'
     const host = document.getElementById('threads-host')
     host.innerHTML = `<div live-id="threads" live-component="threads"><ul>` +
@@ -68,7 +73,8 @@ describe('a child its parent moves while the child waits on a reply', () => {
     await tick()
 
     const children = Object.fromEntries(['a', 'b', 'c'].map(key => [`thread/thread-${key}`, { h: "thread", p: [thread(key, 0)] }]))
-    handlersFor('threads').received({ _refresh: { h: 'threads', p: [threads(['a', 'b', 'c'])], c: children }, _reply: false, _subscribed: true })
+    const parts = keyed ? { p: structured(['a', 'b', 'c']), s: rowStatics } : { p: [threads(['a', 'b', 'c'])] }
+    handlersFor('threads').received({ _refresh: { h: 'threads', ...parts, c: children }, _reply: false, _subscribed: true })
     for (const key of ['a', 'b', 'c']) {
       handlersFor(`thread-${key}`).connected()
       handlersFor(`thread-${key}`).received({ _status: 'subscribed' })
@@ -129,6 +135,29 @@ describe('a child its parent moves while the child waits on a reply', () => {
 
     expect(child('a').querySelector('p').textContent).toBe('1 posts')
     expect(child('a').querySelector('textarea').value).toBe('')
+  })
+
+  it("keeps what was typed until its own reply when the parent's reply moves its row in place", async () => {
+    await mountThreads({ keyed: true })
+    await submit('c', 'Great point')
+    const list = document.querySelector('ul')
+    // A rebuild and morph of the parent would take this off again
+    list.setAttribute('data-touched', '')
+
+    handlersFor('threads').received({ _refresh: { h: 'threads', p: [null, { o: [['m', 'c', null]] }, null] }, _reply: true })
+    await tick()
+
+    expect(document.querySelector('li').getAttribute('live-key')).toBe('c')
+    expect(list.hasAttribute('data-touched')).toBe(true)
+    expect(child('c').querySelector('textarea').value).toBe('Great point')
+    expect(child('c').querySelector('button').disabled).toBe(true)
+
+    handlersFor('thread-c').received({ _refresh: { h: 'thread', p: [thread('c', 1)] }, _reply: true })
+    await tick()
+
+    expect(child('c').querySelector('p').textContent).toBe('1 posts')
+    expect(child('c').querySelector('textarea').value).toBe('')
+    expect(child('c').querySelector('button').disabled).toBe(false)
   })
 
   it("keeps the Post button disabled after the parent's render moved the child", async () => {

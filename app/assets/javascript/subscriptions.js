@@ -208,6 +208,90 @@ function withinAny(element, ancestors) {
   return false
 }
 
+// The value the server last rendered for each hidden input: setting a hidden
+// input's value rewrites its markup, so the markup can't tell
+const renderedHidden = new WeakMap()
+
+/**
+ * @param {Node} node
+ * @returns {boolean}
+ */
+function isHiddenInput(node) {
+  return node instanceof HTMLInputElement && node.type === 'hidden'
+}
+
+/**
+ * Notes the value each hidden input in markup the server rendered holds.
+ * @param {Element} root
+ */
+function rememberHidden(root) {
+  if (isHiddenInput(root)) {
+    renderedHidden.set(root, root.value)
+  }
+
+  for (const input of root.querySelectorAll('input[type=hidden]')) {
+    renderedHidden.set(input, input.value)
+  }
+}
+
+/**
+ * Whether what the field shows differs from what its markup gives it.
+ * @param {HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement} field
+ * @returns {boolean}
+ */
+function leftMarkup(field) {
+  if (field instanceof HTMLSelectElement) {
+    const options = Array.from(field.options)
+    const marked = options.map(option => option.hasAttribute('selected'))
+
+    if (!field.multiple && !(field.size > 1) && !marked.includes(true)) {
+      return field.selectedIndex !== options.findIndex(option => !option.disabled)
+    }
+
+    return options.some((option, index) => option.selected !== marked[index])
+  }
+
+  if (field.type === 'checkbox' || field.type === 'radio') {
+    return field.checked !== field.defaultChecked
+  }
+
+  return field.type === 'file' ? field.value !== '' : isTypedField(field) && field.value !== field.defaultValue
+}
+
+/**
+ * Whether a morph of the whole component, with nothing of its own loading,
+ * reaches the field: it isn't inside a live-ignore element, an element
+ * waiting on a nested component's reply, or a nested component the morph
+ * keeps as it is because no answered form or trigger holds it.
+ * @param {Element} field
+ * @param {Element} root
+ * @param {Set<Element>} answered
+ * @returns {boolean}
+ */
+function reachedByMorph(field, root, answered) {
+  for (let node = field; node && node !== root; node = node.parentElement) {
+    const component = node.hasAttribute('data-live-id-value')
+
+    if (node.hasAttribute('live-ignore') || (node.hasAttribute('live-loading') && !component) ||
+      (component && !withinAny(node, answered))) {
+      return false
+    }
+  }
+
+  return true
+}
+
+/**
+ * @param {Element} field
+ * @returns {Element} A copy of the field as its markup alone builds it
+ */
+function parseField(field) {
+  const template = document.createElement('template')
+  template.innerHTML = field.outerHTML
+
+  return template.content.firstElementChild
+}
+
 /**
  * Whether the template renders a value for the field.
  * @param {HTMLInputElement|HTMLTextAreaElement} field
@@ -1413,9 +1497,7 @@ class Subscription {
     // restores once the last one arrives - until then the morph below
     // preserves the pending elements so live-disable-with buttons can't be
     // clicked early.
-    if (reply) {
-      this.#controller.finishLoading()
-    }
+    const finished = reply && this.#controller.finishLoading()
 
     const rootElement = this.#controller.element
     const stillLoading = this.#controller.isLoading
@@ -1423,10 +1505,21 @@ class Subscription {
     const sentValues = this.#sentValues
     const morphing = { rootElement, stillLoading, childResults, legacy, focused, awaiting, sent, answered, sentValues }
 
-    const loops = refresh ? this.#componentState.applyRowOps(refresh) : null
+    // What waited on this reply skipped the renders that came meanwhile, and
+    // only a rebuild catches it up
+    const missed = finished && this.#componentState.renderCount !== this.#renderCountAtSend
+    const loops = refresh && !missed ? this.#componentState.applyRowOps(refresh) : null
 
-    // A reply catches up whatever waited on it, so it morphs the whole component
-    if (loops && !reply && this.#patchRows(loops, morphing)) {
+    if (loops && this.#patchRows(loops, morphing)) {
+      // What a morph of the whole component would have done besides the rows
+      if (reply) {
+        if (!stillLoading) {
+          this.#settleFields(morphing)
+        }
+
+        noteShown(rootElement, this.#componentState)
+      }
+
       return
     }
 
@@ -1477,6 +1570,9 @@ class Subscription {
       buildRow: (html, namespace) => {
         const row = createRowFromHTML(html, namespace)
         this.#fillChildren(row, {})
+        if (row instanceof Element) {
+          rememberHidden(row)
+        }
         return row
       },
       morphRow: (fromEl, toEl) => morphdom(fromEl, toEl, this.#morphOptions(morphing)),
@@ -1492,6 +1588,31 @@ class Subscription {
     }
 
     return patched
+  }
+
+  /**
+   * Give the fields outside the patched rows what a morph of the whole
+   * component would. Their markup is what the page already holds, so each
+   * field whose state has left its markup is morphed into its own markup.
+   * @param {Object} morphing - What #morphOptions needs
+   * @private
+   */
+  #settleFields(morphing) {
+    const { rootElement, answered } = morphing
+    let options = null
+
+    for (const field of rootElement.querySelectorAll('input, textarea, select')) {
+      if (isHiddenInput(field)) {
+        const rendered = renderedHidden.get(field)
+
+        if (rendered !== undefined && field.value !== rendered && reachedByMorph(field, rootElement, answered)) {
+          field.value = rendered
+        }
+      } else if (leftMarkup(field) && reachedByMorph(field, rootElement, answered)) {
+        options ??= this.#morphOptions(morphing)
+        morphdom(field, parseField(field), options)
+      }
+    }
   }
 
   /**
@@ -1569,7 +1690,18 @@ class Subscription {
           shownElements.set(shown.state, fromEl)
         }
 
+        if (isHiddenInput(toEl)) {
+          renderedHidden.set(fromEl, toEl.value)
+        }
+
         return true
+      },
+      onNodeAdded(node) {
+        if (isHiddenInput(node)) {
+          renderedHidden.set(node, node.value)
+        }
+
+        return node
       },
       // Skipping its children skips morphdom's value sync, so the field
       // keeps what the user typed

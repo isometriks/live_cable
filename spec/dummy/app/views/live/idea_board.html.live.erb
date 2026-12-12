@@ -1,0 +1,20 @@
+<div>
+  <ul data-testid="ideas">
+    <% ideas.each do |idea| %>
+      <li live-key="<%= idea['id'] %>">
+        <span data-testid="title"><%= idea['title'] %></span>
+        <button live-action="upvote" live-value-id="<%= idea['id'] %>" data-testid="vote-<%= idea['id'] %>">votes <%= idea['votes'] %></button>
+      </li>
+    <% end %>
+  </ul>
+  <form live-form="add">
+    <textarea name="title" data-testid="new-title"></textarea>
+    <label><input type="checkbox" name="urgent" value="1" data-testid="urgent"> Urgent</label>
+    <select name="visibility" data-testid="visibility">
+      <option value="public" selected>Public</option>
+      <option value="private">Private</option>
+    </select>
+    <button data-testid="add">Add</button>
+  </form>
+  <%= live('idea_search', id: 'search') %>
+</div>

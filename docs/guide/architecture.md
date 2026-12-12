@@ -307,7 +307,7 @@ Once HTML is assembled (from parts or full render), morphdom updates the DOM:
 3. **Only changed elements updated**
 4. **Event listeners and component state preserved**
 
-A render whose only changes are [row ops](/guide/partial-rendering#row-ops) on keyed loops, and that doesn't answer the component's own message, skips the rebuild: the client inserts, moves and removes the rows' elements directly and morphs only the rows that changed, so its work grows with the rows that changed rather than with the component. A reply is rebuilt and morphed whole, so the elements that waited on it catch up.
+A render whose only changes are [row ops](/guide/partial-rendering#row-ops) on keyed loops skips the rebuild: the client inserts, moves and removes the rows' elements directly and morphs only the rows that changed, so its work grows with the rows that changed rather than with the component. A reply that ends a loading state another render arrived during is rebuilt and morphed whole, so the elements that waited on it catch up.
 
 ### Special Attributes
 
