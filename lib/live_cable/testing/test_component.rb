@@ -107,7 +107,7 @@ module LiveCable
         state = RenderState.new
 
         channel.refreshes.each do |refresh|
-          state.apply(refresh)
+          state.apply(refresh.deep_dup)
         end
 
         state.html
