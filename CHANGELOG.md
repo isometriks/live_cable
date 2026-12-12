@@ -6,6 +6,70 @@ The Ruby gem (`live_cable`) and the npm package (`@isometriks/live_cable`) are
 released together and share a single version number. Entries below note which
 side of the pair a change affects when it isn't both.
 
+## 0.6.1 - 2026-12-11
+
+### Upgrading from 0.6.0
+
+- A reply to a component's own message that only changes rows of a keyed loop
+  leaves the markup outside the rows as the page holds it, as a broadcast
+  already did, instead of resetting it to the server's: a change a script made
+  there, a `<details>` the user opened, or what an editor such as Trix shows
+  in its own element. Fields are reset as before, hidden ones included.
+  Nothing to change unless a page relied on a reply undoing a script's changes
+  outside the rows.
+
+### Changed
+
+- **Saving one row's form in a long keyed list was as slow as re-rendering the
+  whole list.** (npm) 0.6.0 applied a render that only changes rows of a keyed
+  loop to those rows alone, but rebuilt and morphed the whole component for
+  every reply to its own message, so the reply to a row's form, a vote button
+  or a comment form appending one row cost as much as the list was long. A
+  reply now patches the rows in place too, which in a 2,000-row list costs
+  about what a broadcast changing the same row does, and then gives the fields
+  outside them what the whole morph would: the fields of the form or trigger
+  it answers take the server's values, every checkbox, radio and select takes
+  its markup, and a field a nested component is still waiting on, or one
+  inside `live-ignore`, is left alone. Otherwise a reply that only changes
+  rows now leaves the rest of the component as the page holds it, as a
+  broadcast does, so markup a script changed outside the rows, or a
+  `<details>` the user opened there, is no longer reset by it. The reply that
+  ends a loading state another render arrived during is still rebuilt and
+  morphed whole, so the elements that waited on it catch up. See
+  [Patching Rows in Place](https://livecable.io/guide/partial-rendering#patching-rows-in-place).
+
+### Fixed
+
+- **A row another process committed while a `reactive_query` rendered could
+  stay off the page.** (gem) When the fingerprint couldn't come from the
+  records the block loaded, as for `&:count`, an `eager_load` or a `select`,
+  it was taken by a second query after the block. A row committed between
+  the two was counted in the fingerprint but not rendered, so the `refresh`
+  its own broadcast triggered found nothing changed. That query now runs
+  before the block.
+- **Text the app changed in place was never sent when its control block
+  rendered again.** (gem) A String a template showed unescaped, such as a
+  title changed with `<<`, was the same object as the server's record of
+  what the client held, so the change showed in both and the diff found
+  nothing to send. The record is now built from a copy of what was sent.
+  The testing harness now keeps a copy of each broadcast too, so `rendered`
+  and `broadcasts` show what went over the wire.
+- **A template with a control block rendered more slowly than on 0.5.1.**
+  (gem) On 0.6.0 a one-row update to a 200-row list took 2.3 ms to render
+  against 1.4 ms on 0.5.1 (10.4 ms against 6.1 ms at 1,000 rows), and a page
+  of 200 inline children re-rendered in 32 ms against 26 ms. Each render
+  compared every row of a loop with what the client held value by value,
+  walked the whole block again for statics the client already had, and
+  searched a keyed loop for moved rows when none had moved; and every read,
+  render and child underscored the component's class name again. Rows that
+  didn't change are now compared in one step, the walk and the search are
+  skipped when they can find nothing, and what depends only on the class or
+  the template is worked out once. The same update now takes 1.3 ms (4.8 ms
+  at 1,000 rows) and the page of children 24 ms. What is sent is unchanged.
+  The 0.6.0 notes' 29 ms first render compared a process's first render,
+  which loads LiveCable and Action View, with a warm one: compiling the
+  list's template takes 2.3 ms, against 2.0 ms on 0.5.1.
+
 ## 0.6.0 - 2026-11-12
 
 ### Upgrading from 0.5

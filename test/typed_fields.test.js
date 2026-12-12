@@ -397,6 +397,174 @@ describe('a field the user typed into and left', () => {
       expect(cart.element.querySelector('[name=gift]').checked).toBe(false)
       expect(cart.element.querySelector('[name=wrap]').value).toBe('none')
     })
+
+    it("shows a row another user changed while a form around the list was saving", () => {
+      const { id, element } = rootElement('sheet')
+      const sheet = mount(element)
+      sheet.handlers.received({
+        _refresh: {
+          h: 'sheet',
+          p: [`<div live-id="${id}" live-component="sheet"><form live-form="save_all"><ul>`,
+            { t: 0, r: [['a', 'a', '1'], ['b', 'b', '1']], k: ['a', 'b'] },
+            '</ul><button>Save all</button></form></div>'],
+          s: { 0: ['<li live-key="', '"><input name="qty_', '" value="', '"></li>'] },
+        },
+        _reply: false,
+        _subscribed: true,
+      })
+      sheet.handlers.connected()
+      const qty = (key) => element.querySelector(`[name=qty_${key}]`)
+      qty('a').value = '3'
+      sheet.send(element.querySelector('form'))
+
+      // Row b changes while the save is in flight; the loading form is left as it was
+      sheet.handlers.received({ _refresh: { h: 'sheet', p: [null, { o: [['u', 'b', { 2: '5' }]] }, null] }, _reply: false })
+      expect(qty('b').value).toBe('1')
+
+      // The save's reply changes row a only
+      sheet.handlers.received({ _refresh: { h: 'sheet', p: [null, { o: [['u', 'a', { 2: '3' }]] }, null] }, _reply: true })
+
+      expect(qty('a').value).toBe('3')
+      expect(qty('b').value).toBe('5')
+    })
+
+    it("clears a submitted form in a component inside a live-ignore element when the reply only adds a row", () => {
+      const frame = document.createElement('turbo-frame')
+      frame.setAttribute('live-ignore', '')
+      document.body.appendChild(frame)
+      const { id, element } = rootElement('comments')
+      frame.appendChild(element)
+      const comments = mount(element)
+      comments.handlers.received({
+        _refresh: {
+          h: 'comments',
+          p: [`<div live-id="${id}" live-component="comments"><ul>`, { t: 0, r: [['1', 'First']], k: ['1'] },
+            '</ul><form live-form="create"><textarea name="body"></textarea><button>Post</button></form></div>'],
+          s: { 0: ['<li live-key="', '">', '</li>'] },
+        },
+        _reply: false,
+        _subscribed: true,
+      })
+      comments.handlers.connected()
+      element.querySelector('textarea').value = 'Second!'
+      comments.send(element.querySelector('form'))
+
+      comments.handlers.received({ _refresh: { h: 'comments', p: [null, { o: [['a', '2', ['2', 'Second!']]] }, null] }, _reply: true })
+
+      expect(element.querySelectorAll('li')).toHaveLength(2)
+      expect(element.querySelector('textarea').value).toBe('')
+    })
+
+    describe('with a form whose new-row field sits in the table, tied to it with form=', () => {
+      function mountTable() {
+        const { id, element } = rootElement('table')
+        const table = mount(element)
+        table.handlers.received({
+          _refresh: {
+            h: 'table',
+            p: [`<div live-id="${id}" live-component="table"><form id="new-row-${id}" live-form="create"><button>Add</button></form><table><tbody>`,
+              { t: 0, r: [['1', 'Row zero']], k: ['1'] },
+              `<tr><td><input name="name" form="new-row-${id}"></td></tr></tbody></table><button id="star-${id}">Star</button></div>`],
+            s: { 0: ['<tr id="', '"><td>', '</td></tr>'] },
+          },
+          _reply: false,
+          _subscribed: true,
+        })
+        table.handlers.connected()
+        const field = () => element.querySelector('[name=name]')
+        const rows = () => element.querySelectorAll('tr[id]')
+        return { ...table, element, field, rows, star: element.querySelector(`#star-${id}`), form: element.querySelector('form') }
+      }
+
+      it("keeps the field through an earlier reply that only changes rows, and clears it on the form's own", () => {
+        const table = mountTable()
+        table.send(table.star)
+        table.field().focus()
+        table.field().value = 'Row one'
+        table.send(table.form)
+
+        table.handlers.received({ _refresh: { h: 'table', p: [null, { o: [['u', '1', { 1: 'Row zero *' }]] }, null] }, _reply: true })
+
+        expect(table.controller.isLoading).toBe(true)
+        expect(table.field().value).toBe('Row one')
+
+        table.handlers.received({ _refresh: { h: 'table', p: [null, { o: [['a', '2', ['2', 'Row one']]] }, null] }, _reply: true })
+
+        expect(table.controller.isLoading).toBe(false)
+        expect(table.rows()).toHaveLength(2)
+        expect(table.field().value).toBe('')
+      })
+
+      it('clears the focused field on the reply to its form when the reply only adds a row', () => {
+        const table = mountTable()
+        table.field().focus()
+        table.field().value = 'Row one'
+        table.send(table.form)
+
+        table.handlers.received({ _refresh: { h: 'table', p: [null, { o: [['a', '2', ['2', 'Row one']]] }, null] }, _reply: true })
+
+        expect(table.rows()).toHaveLength(2)
+        expect(table.field().value).toBe('')
+      })
+    })
+
+    it("keeps a focused search box's text when the reply to its update only changes the results", () => {
+      const { id, element } = rootElement('search')
+      const search = mount(element)
+      search.handlers.received({
+        _refresh: {
+          h: 'search',
+          p: [`<div live-id="${id}" live-component="search"><input name="query" live-reactive><ul>`,
+            { t: 0, r: [['1', 'apple']], k: ['1'] }, '</ul></div>'],
+          s: { 0: ['<li live-key="', '">', '</li>'] },
+        },
+        _reply: false,
+        _subscribed: true,
+      })
+      search.handlers.connected()
+      const query = element.querySelector('input')
+      query.focus()
+      query.value = 'widg'
+      search.send(query, { messages: [{ _action: '_reactive', name: 'query', value: 'widg' }] }, { disable: false })
+      // Typed on while the update was on its way
+      query.value = 'widget'
+
+      search.handlers.received({ _refresh: { h: 'search', p: [null, { o: [['d', '1'], ['a', '2', ['2', 'widget']]] }, null] }, _reply: true })
+
+      expect(element.querySelector('li').textContent).toBe('widget')
+      expect(query.value).toBe('widget')
+      expect(document.activeElement).toBe(query)
+    })
+
+    it('gives an unbound checkbox and select outside the rows their markup on a reply, and leaves them on a broadcast', () => {
+      const { id, element } = rootElement('inbox')
+      const inbox = mount(element)
+      inbox.handlers.received({
+        _refresh: {
+          h: 'inbox',
+          p: [`<div live-id="${id}" live-component="inbox"><input type="checkbox" name="all"><select name="bulk"><option value="">Bulk action</option><option value="archive">Archive</option></select><ul>`,
+            { t: 0, r: [['1', 'One'], ['2', 'Two']], k: ['1', '2'] }, '</ul></div>'],
+          s: { 0: ['<li live-key="', '"><button>', '</button></li>'] },
+        },
+        _reply: false,
+        _subscribed: true,
+      })
+      inbox.handlers.connected()
+      const all = element.querySelector('[name=all]')
+      const bulk = element.querySelector('[name=bulk]')
+      all.checked = true
+      bulk.value = 'archive'
+
+      inbox.handlers.received({ _refresh: { h: 'inbox', p: [null, { o: [['u', '2', { 1: 'Two!' }]] }, null] }, _reply: false })
+
+      expect([all.checked, bulk.value]).toEqual([true, 'archive'])
+
+      inbox.send(element.querySelector('li button'))
+      inbox.handlers.received({ _refresh: { h: 'inbox', p: [null, { o: [['u', '1', { 1: 'One!' }]] }, null] }, _reply: true })
+
+      expect(element.querySelector('li').textContent).toBe('One!')
+      expect([all.checked, bulk.value]).toEqual([false, ''])
+    })
   })
 })
 
@@ -487,6 +655,120 @@ describe('a child kept out of its parent\'s morph', () => {
   })
 })
 
+describe("a child in a parent's reply that only changes rows", () => {
+  function mountOrder() {
+    const { id, element } = rootElement('order')
+    const parent = mount(element)
+    const childId = `address/${id}`
+    parent.handlers.received({
+      _refresh: {
+        h: 'order',
+        p: [`<div live-id="${id}" live-component="order"><form live-form="add"><input name="item">`, placeholder(childId), '<button>Add</button></form><ul>',
+          { t: 0, r: [['1', 'Tea']], k: ['1'] }, '</ul></div>'],
+        s: { 0: ['<li live-key="', '">', '</li>'] },
+        c: { [childId]: { h: 'address', p: [`<div live-id="${id}" live-component="address"><fieldset><input name="street"><input type="checkbox" name="gift"></fieldset></div>`] } },
+      },
+      _reply: false,
+      _subscribed: true,
+    })
+    parent.handlers.connected()
+    const reply = () => parent.handlers.received({ _refresh: { h: 'order', p: [null, null, null, { o: [['a', '2', ['2', 'Cake']]] }, null] }, _reply: true })
+    return { ...parent, element, reply, field: (name) => element.querySelector(`[name=${name}]`) }
+  }
+
+  it("clears a child's fields inside the parent's form on the reply to the form's submit", () => {
+    const order = mountOrder()
+    order.field('item').value = 'Cake'
+    order.field('street').value = '1 Main St'
+    order.field('gift').checked = true
+    order.send(order.element.querySelector('form'))
+
+    order.reply()
+
+    expect(order.element.querySelectorAll('li')).toHaveLength(2)
+    expect([order.field('item').value, order.field('street').value, order.field('gift').checked]).toEqual(['', '', false])
+  })
+
+  it("keeps a child's field inside the parent's form while the child's own update for it is on its way", () => {
+    const order = mountOrder()
+    const child = mount(order.element.querySelector('[data-live-component-value=address]'))
+    child.handlers.connected()
+    order.send(order.element.querySelector('form'))
+    const street = order.field('street')
+    street.focus()
+    street.value = '1 Main St'
+    child.send(street, { messages: [{ _action: '_reactive', name: 'street', value: '1 Main St' }] }, { disable: false })
+
+    order.reply()
+
+    expect(order.element.querySelectorAll('li')).toHaveLength(2)
+    expect(order.field('street').value).toBe('1 Main St')
+  })
+
+  it("keeps a child's fields inside the parent's form while a child trigger holding them waits on its own reply", () => {
+    const order = mountOrder()
+    const child = mount(order.element.querySelector('[data-live-component-value=address]'))
+    child.handlers.connected()
+    order.send(order.element.querySelector('form'))
+    order.field('gift').checked = true
+    child.send(order.element.querySelector('fieldset'))
+
+    order.reply()
+
+    expect(order.element.querySelectorAll('li')).toHaveLength(2)
+    expect(order.field('gift').checked).toBe(true)
+  })
+
+  it("leaves a child's fields alone on the reply to anything else", () => {
+    const order = mountOrder()
+    const button = document.createElement('button')
+    order.element.appendChild(button)
+    order.field('street').value = '1 Main St'
+    order.field('gift').checked = true
+    order.send(button)
+
+    order.reply()
+
+    expect(order.element.querySelectorAll('li')).toHaveLength(2)
+    expect([order.field('street').value, order.field('gift').checked]).toEqual(['1 Main St', true])
+  })
+})
+
+describe("a child whose own reply only changed rows", () => {
+  it("is left as it is by the parent's next render, a box ticked since included", () => {
+    const { id, element } = rootElement('page')
+    const parent = mount(element)
+    const childId = `pins/${id}`
+    parent.handlers.received({
+      _refresh: {
+        h: 'page',
+        p: [`<div live-id="${id}" live-component="page"><h1>`, 'Pins', '</h1>', placeholder(childId), '</div>'],
+        c: {
+          [childId]: {
+            h: 'pins',
+            p: [`<div live-id="${id}" live-component="pins"><input type="checkbox" name="mine"><ul>`, { t: 0, r: [['1', 'One']], k: ['1'] }, '</ul><button>Pin</button></div>'],
+            s: { 0: ['<li live-key="', '">', '</li>'] },
+          },
+        },
+      },
+      _reply: false,
+      _subscribed: true,
+    })
+    parent.handlers.connected()
+    const child = mount(element.querySelector('[data-live-component-value=pins]'))
+    child.handlers.connected()
+    child.send(element.querySelector('button'))
+    child.handlers.received({ _refresh: { h: 'pins', p: [null, { o: [['a', '2', ['2', 'Two']]] }, null] }, _reply: true })
+    element.querySelector('[name=mine]').checked = true
+
+    parent.handlers.received({ _refresh: { h: 'page', p: [null, 'All pins', null, null, null] }, _reply: false })
+
+    expect(element.querySelector('h1').textContent).toBe('All pins')
+    expect(element.querySelectorAll('li')).toHaveLength(2)
+    expect(element.querySelector('[name=mine]').checked).toBe(true)
+  })
+})
+
 describe("a child's own field in a parent's reply", () => {
   it('keeps what is typed into it while its own update is in flight', () => {
     const { id, element } = rootElement('board')
@@ -519,5 +801,66 @@ describe("a child's own field in a parent's reply", () => {
 
     expect(element.querySelectorAll('li')).toHaveLength(2)
     expect(element.querySelector('[name=query]').value).toBe('widg')
+  })
+})
+
+// A comment form whose "Reply to" link sets a hidden parent_id with a script
+describe('a hidden field in the form a row-only reply answers', () => {
+  function mountComments() {
+    const { id, element } = rootElement('comments')
+    const comments = mount(element)
+    comments.handlers.received({
+      _refresh: {
+        h: 'comments',
+        p: [`<div live-id="${id}" live-component="comments"><h2>`, 'Comments', '</h2><ul>',
+          { t: 0, r: [['1', 'First']], k: ['1'] },
+          '</ul><form live-form="post"><input type="hidden" name="parent_id" value=""><textarea name="body"></textarea><button>Post</button></form></div>'],
+        s: { 0: ['<li live-key="', '">', '</li>'] },
+      },
+      _reply: false,
+      _subscribed: true,
+    })
+    comments.handlers.connected()
+    return { ...comments, element, field: (name) => element.querySelector(`[name=${name}]`) }
+  }
+
+  function post(comments, reply) {
+    comments.field('parent_id').value = '1' // set by the Reply link's script
+    comments.field('body').value = 'Agreed'
+    comments.send(comments.element.querySelector('form'))
+    comments.handlers.received(reply)
+  }
+
+  it('takes the server value on a reply that only appends a row', () => {
+    const comments = mountComments()
+    post(comments, { _refresh: { h: 'comments', p: [null, null, null, { o: [['a', '2', ['2', 'Agreed']]] }, null] }, _reply: true })
+
+    expect(comments.element.querySelectorAll('li')).toHaveLength(2)
+    expect(comments.field('body').value).toBe('')
+    expect(comments.field('parent_id').value).toBe('')
+  })
+
+  it('takes the server value when the reply also changes markup outside the rows', () => {
+    const comments = mountComments()
+    post(comments, { _refresh: { h: 'comments', p: [null, '2 comments', null, { o: [['a', '2', ['2', 'Agreed']]] }, null] }, _reply: true })
+
+    expect(comments.element.querySelectorAll('li')).toHaveLength(2)
+    expect(comments.field('body').value).toBe('')
+    expect(comments.field('parent_id').value).toBe('')
+  })
+
+  it('takes the server value in a row inserted in place, on a later reply that only changes rows', () => {
+    const comments = mountComments()
+    comments.handlers.received({
+      _refresh: { h: 'comments', p: [null, null, null, { o: [['a', '2', ['2', '<input type="hidden" name="vote" value="0">Second']]] }, null] },
+      _reply: false,
+    })
+    const vote = comments.element.querySelector('li[live-key="2"] [name=vote]')
+    vote.value = '1' // set by a rating widget's script
+
+    post(comments, { _refresh: { h: 'comments', p: [null, null, null, { o: [['a', '3', ['3', 'Agreed']]] }, null] }, _reply: true })
+
+    expect(comments.element.querySelectorAll('li')).toHaveLength(3)
+    expect(vote.value).toBe('0')
   })
 })

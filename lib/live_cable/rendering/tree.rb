@@ -131,7 +131,7 @@ module LiveCable
       # @param statics [Hash{Integer=>Array<String>}]
       # @return [String]
       def interleave(template, values, statics)
-        html = +template[0].to_s
+        html = String.new(template[0].to_s)
 
         values.each_with_index do |value, index|
           html << render(value, statics) << template[index + 1].to_s
@@ -154,6 +154,8 @@ module LiveCable
       # @param current [Array<String, Hash>]
       # @return [Hash{String => Object}, nil] Changes by index
       def diff_values(prev, current)
+        return nil if prev == current
+
         changes = {}
 
         current.each_with_index do |value, index|
@@ -226,13 +228,13 @@ module LiveCable
         prev_rows = prev['k'].zip(prev['r']).to_h
         current_keys = current['k']
         current_index = current_keys.each_with_index.to_h
-        kept = prev['k'].select { |key| current_index.key?(key) }
+        kept, removed = prev['k'].partition { |key| current_index.key?(key) }
 
         return current if kept.empty?
 
-        removed = prev['k'].reject { |key| current_index.key?(key) }
         positions = kept.map { |key| current_index[key] }
-        in_order = increasing_run(positions).to_set { |index| current_keys[index] }
+        in_order = increasing_run(positions)
+        moved = in_order.length == positions.length ? Set.new : (positions - in_order).to_set
         last_kept = positions.max
         ops = []
         moves = []
@@ -242,7 +244,7 @@ module LiveCable
           row = current['r'][index]
 
           if prev_rows.key?(key)
-            unless in_order.include?(key)
+            if moved.include?(index)
               moves << ['m', key, after]
               ops << moves.last
             end
@@ -256,7 +258,7 @@ module LiveCable
           after = key
         end
 
-        ops = sort_instead_of(moves, ops, positions.sort.map { |index| current_keys[index] })
+        ops = sort_instead_of(moves, ops, positions.sort.map { |index| current_keys[index] }) unless moves.empty?
         ops.unshift(['d', *removed]) unless removed.empty?
         ops.empty? ? nil : { 'o' => ops }
       end
@@ -275,13 +277,11 @@ module LiveCable
         ops.empty? ? nil : { 'o' => ops }
       end
 
-      # @param moves [Array<Array>] The move ops in ops
+      # @param moves [Array<Array>] The move ops in ops, at least one
       # @param ops [Array<Array>]
       # @param order [Array<String>] The kept rows' keys in their new order
       # @return [Array<Array>]
       def sort_instead_of(moves, ops, order)
-        return ops if moves.empty?
-
         sort = ['s', *order]
         return ops if JSON.generate(sort).bytesize >= JSON.generate(moves).bytesize
 
@@ -308,6 +308,8 @@ module LiveCable
       # @param positions [Array<Integer>]
       # @return [Array<Integer>]
       def increasing_run(positions)
+        return positions if positions == positions.sort
+
         tails = []
         previous = Array.new(positions.length)
 

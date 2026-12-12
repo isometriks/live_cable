@@ -301,7 +301,11 @@ Take what they need from the component's defaults or its own state, as
   whose records Rails can't count as rows (`eager_load`, or `includes` with
   `references`, `select`, `group` or `distinct`), or one the block doesn't
   load (such as `relation.count`), costs one `COUNT(*)`/`MAX(updated_at)`
-  query per render instead, over every row of a grouped relation. A relation
+  query per render instead, over every row of a grouped relation. That query
+  runs before the block, so a row committed while the block runs is left out
+  of both, and the next `refresh` sees it. For a block that doesn't load the
+  relation, it does so from the render after the component class first saw
+  the block leave it unloaded. A relation
   with `limit` or `offset` costs one query per render that reads the ids and
   `updated_at` of the rows in its window, so a row that a delete pulls into a
   "latest 10" list is seen.

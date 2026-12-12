@@ -6,8 +6,9 @@ module LiveCable
       extend ActiveSupport::Concern
 
       class_methods do
+        # @return [String]
         def component_string
-          name.underscore.delete_prefix('live/')
+          @component_string ||= name.underscore.delete_prefix('live/').freeze
         end
 
         def component_id(id)

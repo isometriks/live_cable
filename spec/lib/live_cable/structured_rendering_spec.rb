@@ -32,6 +32,14 @@ RSpec.describe 'Rendering a component whose markup is mostly control blocks' do
     expect(component.rendered).to have_css('[data-testid="remaining"]', text: '2 left')
   end
 
+  it 'sends a value changed in place when its block renders again' do
+    component = mount_with('Milk')
+
+    component.perform(:shout_and_add, id: 1, title: 'Eggs')
+
+    expect(titles(component)).to eq(%w[Eggs Milk!])
+  end
+
   it 'renders a toggled todo in its done branch' do
     component = mount_with('Milk', 'Eggs')
 

@@ -48,14 +48,12 @@ module LiveCable
             next part
           end
 
-          Tree.scope_ids(part).each do |scope|
-            needed[scope] = statics.fetch(scope) unless state.sent_scopes.include?(scope)
-          end
+          collect_statics(part, state, needed)
 
           previous = state.nodes[index]
-          state.nodes[index] = part
-
-          previous ? Tree.diff(previous, part) : part
+          update = previous ? Tree.diff(previous, part) : part
+          state.nodes[index] = held(previous, update)
+          update
         end
 
         state.sent_scopes.merge(needed.keys)
@@ -65,8 +63,36 @@ module LiveCable
 
       private
 
+      # What the client holds once it applies the update: built from a copy of
+      # what was sent, so the rendered values the app may still change in place
+      # aren't shared with it
+      #
+      # @param previous [Hash{String => Object}, nil] The node held before
+      # @param update [Hash{String => Object}, nil] What was sent for it
+      # @return [Hash{String => Object}]
+      def held(previous, update)
+        return previous if update.nil?
+
+        previous ? Tree.apply(previous, update.deep_dup) : update.deep_dup
+      end
+
       # @return [Hash{String => State}] By template
       attr_reader :states
+
+      # Adds the statics of the scopes the part uses that the client has not
+      # been sent. A client that holds every scope of the template needs none.
+      #
+      # @param part [Hash{String => Object}] A tree node
+      # @param state [State]
+      # @param needed [Hash{Integer=>Array<String>}] Collects the statics to send
+      # @return [void]
+      def collect_statics(part, state, needed)
+        return if state.sent_scopes.size == state.statics.size
+
+        Tree.scope_ids(part).each do |scope|
+          needed[scope] = state.statics.fetch(scope) unless state.sent_scopes.include?(scope)
+        end
+      end
     end
   end
 end
