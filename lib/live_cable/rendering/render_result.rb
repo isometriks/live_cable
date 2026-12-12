@@ -3,6 +3,9 @@
 module LiveCable
   module Rendering
     class RenderResult
+      TEMPLATE_HASHES = Concurrent::Map.new
+      private_constant :TEMPLATE_HASHES
+
       # @return [String]
       attr_reader :live_id
 
@@ -25,7 +28,9 @@ module LiveCable
       def initialize(live_id, parts, template_path, statics: {})
         @live_id = live_id
         @parts = parts
-        @template_hash = Digest::SHA256.hexdigest(template_path)[0..11]
+        @template_hash = TEMPLATE_HASHES.compute_if_absent(template_path) do
+          Digest::SHA256.hexdigest(template_path)[0..11].freeze
+        end
         @child_results = {}
         @statics = statics
       end
