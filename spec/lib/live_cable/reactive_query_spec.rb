@@ -256,6 +256,24 @@ RSpec.describe 'reactive_query' do
       expect(busiest.rendered).to have_css('[data-testid="lists"]', text: 'home=2 work=1')
     end
 
+    it 'shows a row committed while the block ran, once that row\'s broadcast arrives' do
+      totals = live_mount('chore_totals')
+      expect(totals.rendered).to have_css('[data-testid="open-count"]', text: '2 open')
+
+      Chore.create!(name: 'Garden')
+      fired = false
+      commit_mop = lambda do |*, payload|
+        next if fired || !payload[:sql].start_with?('SELECT COUNT(*) FROM "chores" WHERE "chores"."done"')
+
+        fired = true
+        Chore.create!(name: 'Mop')
+      end
+      ActiveSupport::Notifications.subscribed(commit_mop, 'sql.active_record') { totals.receive_stream('chores', nil) }
+      totals.receive_stream('chores', nil)
+
+      expect(totals.rendered).to have_css('[data-testid="open-count"]', text: '4 open')
+    end
+
     it 'refreshes every query when given no names' do
       totals = live_mount('chore_totals')
 

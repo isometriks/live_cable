@@ -54,6 +54,13 @@ module LiveCable
       end
 
       class_methods do
+        # @api private
+        # @return [Concurrent::Map{Symbol => Boolean}] whether each query's block
+        #   left its relation unloaded the last time it rendered
+        def unloaded_reactive_queries
+          @unloaded_reactive_queries ||= Concurrent::Map.new
+        end
+
         # @param name [Symbol]
         # @param scope [Proc] returns an ActiveRecord::Relation, run on the component
         # @param shared [nil] not supported; raises if given
@@ -136,15 +143,28 @@ module LiveCable
 
         transform = reactive_query_definition(name).last
         relation = reactive_query_relation(name)
+        early = Fingerprint.for(relation.dup) if results && live_connection && fingerprint_first?(name, relation)
         result = transform ? instance_exec(relation, &transform) : relation.load
         return result unless results
 
         if live_connection
-          relation = relation.dup unless fingerprinted_from_records?(relation)
-          live_connection.store(live_id, name, Fingerprint.for(relation))
+          self.class.unloaded_reactive_queries[name] = !relation.loaded?
+          fingerprint = fingerprinted_from_records?(relation) ? Fingerprint.for(relation) : early
+          live_connection.store(live_id, name, fingerprint || Fingerprint.for(relation.dup))
         end
 
         results[name] = result
+      end
+
+      # Taken before the block when it won't come from the loaded records, so a
+      # row committed while the block runs is in neither, and its refresh sees it
+      #
+      # @param name [Symbol]
+      # @param relation [ActiveRecord::Relation] not yet loaded
+      # @return [Boolean]
+      def fingerprint_first?(name, relation)
+        relation.eager_loading? || relation.select_values.any? || relation.distinct_value ||
+          Fingerprint.windowed?(relation) || self.class.unloaded_reactive_queries.fetch(name, false)
       end
 
       # Rails counts a loaded relation's records, which only matches its SQL
