@@ -310,6 +310,8 @@ module LiveCable
       # @param positions [Array<Integer>]
       # @return [Array<Integer>]
       def increasing_run(positions)
+        return positions if positions == positions.sort
+
         tails = []
         previous = Array.new(positions.length)
 
