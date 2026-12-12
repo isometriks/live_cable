@@ -4,6 +4,18 @@ module LiveCable
   module Rendering
     # Base class for partial renderers with common functionality
     class PartialRenderer
+      # The Kernel and Object names the template calls, which never reach
+      # method_missing. The renderer's respond_to? already checks the
+      # component and the view context.
+      #
+      # @return [Array<Symbol>]
+      def self.shadowed_names
+        @shadowed_names ||= begin
+          names = metadata.compact.flat_map { |part| part[:component_method_calls] || [] }.uniq
+          names.select { |name| Object.method_defined?(name) || Object.private_method_defined?(name) } - [:respond_to?]
+        end
+      end
+
       # @return [LiveCable::Component]
       attr_reader :component
 
@@ -185,12 +197,10 @@ module LiveCable
 
       # Kernel and Object names never reach method_missing. Bind the ones the component
       # or view context define themselves; a wrapper falling back to Kernel breaks lambda.
+      #
+      # @return [void]
       def bind_shadowed_names
-        names = self.class.metadata.compact.flat_map { |part| part[:component_method_calls] || [] }.uniq
-        names = names.select { |name| Object.method_defined?(name) || Object.private_method_defined?(name) }
-
-        # The renderer's respond_to? already checks the component and the view context.
-        (names - [:respond_to?]).each do |name|
+        self.class.shadowed_names.each do |name|
           target = [component, @view_context].find do |object|
             if Object.private_method_defined?(name)
               object.respond_to?(name)
