@@ -13,6 +13,12 @@ module LiveCable
         def compound
           self.is_compound = true
         end
+
+        # @api private
+        # @return [String] The template path, or the directory of a compound component's variants
+        def partial_path_base
+          @partial_path_base ||= name.underscore.freeze
+        end
       end
 
       def render
@@ -25,8 +31,9 @@ module LiveCable
       # Rails 7.1's Template::Renderable calls renderable.format, where 7.2+ uses try(:format).
       def format(*args) = args.empty? ? nil : super
 
+      # @return [String]
       def to_partial_path
-        base = self.class.name.underscore
+        base = self.class.partial_path_base
 
         if self.class.is_compound
           state = variant
