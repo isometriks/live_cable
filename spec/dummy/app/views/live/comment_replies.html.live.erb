@@ -1,0 +1,14 @@
+<div>
+  <ul data-testid="comments">
+    <% comments.each do |comment| %>
+      <li live-key="<%= comment['id'] %>" data-testid="comment"><%= comment['body'] %> (reply to <%= comment['parent_id'] || 'none' %>)
+        <button type="button" onclick="document.querySelector('[name=parent_id]').value = '<%= comment['id'] %>'" data-testid="reply-<%= comment['id'] %>">Reply</button>
+      </li>
+    <% end %>
+  </ul>
+  <form live-form="post">
+    <input type="hidden" name="parent_id" value="" data-testid="parent-id">
+    <textarea name="body" data-testid="body"></textarea>
+    <button data-testid="post">Post</button>
+  </form>
+</div>

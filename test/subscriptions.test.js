@@ -1190,20 +1190,41 @@ describe('SubscriptionManager', () => {
     const keysOf = (list) => Array.from(list.children, li => li.getAttribute('live-key'))
     let sequence = 0
 
-    function mount(node, { statics = rowStatics, open = '<ul>\n  ', close = '</ul>', children } = {}) {
+    // The live controller's loading API around a real LoadingState
+    function loadingController(element) {
+      const loading = new LoadingState(element)
+
+      return {
+        element,
+        statusValue: 'disconnected',
+        finishLoading: () => loading.finish(),
+        resetLoading: () => loading.reset(),
+        get isLoading() { return loading.active },
+        get inFlight() { return loading.inFlight },
+        start: (trigger) => loading.start(trigger),
+      }
+    }
+
+    function mount(node, { statics = rowStatics, open = '<ul>\n  ', close = '</ul>', children, loading = false } = {}) {
       const id = `rows-${++sequence}`
       const element = document.createElement('div')
       element.setAttribute('data-live-id-value', id)
       element.setAttribute('data-live-component-value', 'rows')
       document.body.appendChild(element)
-      subscriptionManager.subscribe(id, 'rows', '', buildController(element))
+      const controller = loading ? loadingController(element) : buildController(element)
+      const subscription = subscriptionManager.subscribe(id, 'rows', '', controller)
       const handlers = createdSubscriptions.at(-1).handlers
 
       handlers.received({
         _refresh: { h: 'rows', p: [`<div live-id="${id}" live-component="rows">${open}`, node, `${close}</div>`], s: statics, c: children },
       })
 
-      return { element, handlers, list: element.firstElementChild }
+      const send = (trigger) => {
+        controller.start(trigger)
+        subscription.send({ messages: [{ _action: 'go' }] })
+      }
+
+      return { element, handlers, send, list: element.firstElementChild }
     }
 
     // What the page shows when the node arrives whole, rebuilt and morphed
@@ -1352,14 +1373,32 @@ describe('SubscriptionManager', () => {
       expect(element.innerHTML).toBe(rendered(loop('1')))
     })
 
-    it('rebuilds and morphs for a reply, so what waited on it catches up', () => {
+    it('applies row ops to the rows alone for a reply too', () => {
       const { handlers, list } = mount(loop('1', '2'))
       list.setAttribute('data-touched', '')
 
       handlers.received({ _refresh: { h: 'rows', p: [null, { o: [['u', '1', { 1: 'Changed' }]] }, null] }, _reply: true })
 
       expect(list.firstElementChild.textContent).toBe('Changed')
-      expect(list.hasAttribute('data-touched')).toBe(false)
+      expect(list.hasAttribute('data-touched')).toBe(true)
+    })
+
+    it('catches up on a reply what waited on it through a render that came meanwhile', () => {
+      const buttons = { 0: ['<li live-key="', '"><button>▲ ', '</button></li>'] }
+      const node = { t: 0, r: [['1', '1'], ['2', '1']], k: ['1', '2'] }
+      const { handlers, list, send } = mount(node, { statics: buttons, loading: true })
+      const button = (key) => list.querySelector(`[live-key="${key}"] button`)
+      send(button('1'))
+
+      // Another user's vote on row 1 lands while the click waits, so its button skips it
+      handlers.received({ _refresh: { h: 'rows', p: [null, { o: [['u', '1', { 1: '2' }]] }, null] }, _reply: false })
+      expect(button('1').textContent).toBe('▲ 1')
+
+      // The reply changes row 2 only
+      handlers.received({ _refresh: { h: 'rows', p: [null, { o: [['u', '2', { 1: '2' }]] }, null] }, _reply: true })
+
+      expect(button('1').textContent).toBe('▲ 2')
+      expect(button('2').textContent).toBe('▲ 2')
     })
 
     it('rebuilds and morphs when the page no longer shows the rows it holds', () => {

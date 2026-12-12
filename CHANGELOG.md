@@ -8,6 +8,36 @@ side of the pair a change affects when it isn't both.
 
 ## Unreleased
 
+### Upgrading from 0.6.0
+
+- A reply to a component's own message that only changes rows of a keyed loop
+  leaves the markup outside the rows as the page holds it, as a broadcast
+  already did, instead of resetting it to the server's: a change a script made
+  there, a `<details>` the user opened, or what an editor such as Trix shows
+  in its own element. Fields are reset as before, hidden ones included.
+  Nothing to change unless a page relied on a reply undoing a script's changes
+  outside the rows.
+
+### Changed
+
+- **Saving one row's form in a long keyed list was as slow as re-rendering the
+  whole list.** (npm) 0.6.0 applied a render that only changes rows of a keyed
+  loop to those rows alone, but rebuilt and morphed the whole component for
+  every reply to its own message, so the reply to a row's form, a vote button
+  or a comment form appending one row cost as much as the list was long. A
+  reply now patches the rows in place too, which in a 2,000-row list costs
+  about what a broadcast changing the same row does, and then gives the fields
+  outside them what the whole morph would: the fields of the form or trigger
+  it answers take the server's values, every checkbox, radio and select takes
+  its markup, and a field a nested component is still waiting on, or one
+  inside `live-ignore`, is left alone. Otherwise a reply that only changes
+  rows now leaves the rest of the component as the page holds it, as a
+  broadcast does, so markup a script changed outside the rows, or a
+  `<details>` the user opened there, is no longer reset by it. The reply that
+  ends a loading state another render arrived during is still rebuilt and
+  morphed whole, so the elements that waited on it catch up. See
+  [Patching Rows in Place](https://livecable.io/guide/partial-rendering#patching-rows-in-place).
+
 ### Fixed
 
 - **A row another process committed while a `reactive_query` rendered could
