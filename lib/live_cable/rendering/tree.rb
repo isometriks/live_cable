@@ -228,13 +228,13 @@ module LiveCable
         prev_rows = prev['k'].zip(prev['r']).to_h
         current_keys = current['k']
         current_index = current_keys.each_with_index.to_h
-        kept = prev['k'].select { |key| current_index.key?(key) }
+        kept, removed = prev['k'].partition { |key| current_index.key?(key) }
 
         return current if kept.empty?
 
-        removed = prev['k'].reject { |key| current_index.key?(key) }
         positions = kept.map { |key| current_index[key] }
-        in_order = increasing_run(positions).to_set { |index| current_keys[index] }
+        in_order = increasing_run(positions)
+        moved = in_order.length == positions.length ? Set.new : (positions - in_order).to_set
         last_kept = positions.max
         ops = []
         moves = []
@@ -244,7 +244,7 @@ module LiveCable
           row = current['r'][index]
 
           if prev_rows.key?(key)
-            unless in_order.include?(key)
+            if moved.include?(index)
               moves << ['m', key, after]
               ops << moves.last
             end
@@ -258,7 +258,7 @@ module LiveCable
           after = key
         end
 
-        ops = sort_instead_of(moves, ops, positions.sort.map { |index| current_keys[index] })
+        ops = sort_instead_of(moves, ops, positions.sort.map { |index| current_keys[index] }) unless moves.empty?
         ops.unshift(['d', *removed]) unless removed.empty?
         ops.empty? ? nil : { 'o' => ops }
       end
@@ -277,13 +277,11 @@ module LiveCable
         ops.empty? ? nil : { 'o' => ops }
       end
 
-      # @param moves [Array<Array>] The move ops in ops
+      # @param moves [Array<Array>] The move ops in ops, at least one
       # @param ops [Array<Array>]
       # @param order [Array<String>] The kept rows' keys in their new order
       # @return [Array<Array>]
       def sort_instead_of(moves, ops, order)
-        return ops if moves.empty?
-
         sort = ['s', *order]
         return ops if JSON.generate(sort).bytesize >= JSON.generate(moves).bytesize
 
