@@ -48,9 +48,7 @@ module LiveCable
             next part
           end
 
-          Tree.scope_ids(part).each do |scope|
-            needed[scope] = statics.fetch(scope) unless state.sent_scopes.include?(scope)
-          end
+          collect_statics(part, state, needed)
 
           previous = state.nodes[index]
           state.nodes[index] = part
@@ -67,6 +65,21 @@ module LiveCable
 
       # @return [Hash{String => State}] By template
       attr_reader :states
+
+      # Adds the statics of the scopes the part uses that the client has not
+      # been sent. A client that holds every scope of the template needs none.
+      #
+      # @param part [Hash{String => Object}] A tree node
+      # @param state [State]
+      # @param needed [Hash{Integer=>Array<String>}] Collects the statics to send
+      # @return [void]
+      def collect_statics(part, state, needed)
+        return if state.sent_scopes.size == state.statics.size
+
+        Tree.scope_ids(part).each do |scope|
+          needed[scope] = state.statics.fetch(scope) unless state.sent_scopes.include?(scope)
+        end
+      end
     end
   end
 end
