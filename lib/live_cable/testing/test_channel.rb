@@ -32,9 +32,15 @@ module LiveCable
         @connection = TestCableConnection.new(identifiers)
       end
 
+      # Records a copy, as the wire would, so a value changed in place after
+      # it was sent doesn't show in what the test reads back
+      #
+      # @param data [Hash] The payload
+      # @return [void]
       def broadcast(data)
-        @transmissions << data
-        @refreshes << data[:_refresh] if data.key?(:_refresh)
+        data = data.deep_dup
+        transmissions << data
+        refreshes << data[:_refresh] if data.key?(:_refresh)
       end
 
       def stream_from(name, coder: nil, &block)

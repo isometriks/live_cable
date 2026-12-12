@@ -47,6 +47,13 @@ side of the pair a change affects when it isn't both.
   the two was counted in the fingerprint but not rendered, so the `refresh`
   its own broadcast triggered found nothing changed. That query now runs
   before the block.
+- **Text the app changed in place was never sent when its control block
+  rendered again.** (gem) A String a template showed unescaped, such as a
+  title changed with `<<`, was the same object as the server's record of
+  what the client held, so the change showed in both and the diff found
+  nothing to send. The record is now built from a copy of what was sent.
+  The testing harness now keeps a copy of each broadcast too, so `rendered`
+  and `broadcasts` show what went over the wire.
 - **A template with a control block rendered more slowly than on 0.5.1.**
   (gem) On 0.6.0 a one-row update to a 200-row list took 2.3 ms to render
   against 1.4 ms on 0.5.1 (10.4 ms against 6.1 ms at 1,000 rows), and a page

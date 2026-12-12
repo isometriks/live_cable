@@ -131,7 +131,7 @@ module LiveCable
       # @param statics [Hash{Integer=>Array<String>}]
       # @return [String]
       def interleave(template, values, statics)
-        html = +template[0].to_s
+        html = String.new(template[0].to_s)
 
         values.each_with_index do |value, index|
           html << render(value, statics) << template[index + 1].to_s

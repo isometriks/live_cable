@@ -10,7 +10,7 @@ module Live
     reactive :filter, -> { 'all' }
     reactive :next_id, -> { 1 }
 
-    actions :add, :toggle, :rename, :remove, :show, :clear_done
+    actions :add, :toggle, :rename, :remove, :show, :clear_done, :shout_and_add
 
     # Another tab changing the filter, so its render isn't a reply to this one
     after_connect { stream_from(STREAM_NAME, coder: ActiveSupport::JSON) { |data| self.filter = data['filter'] } }
@@ -35,6 +35,12 @@ module Live
 
     def show(params)
       self.filter = params[:filter].to_s
+    end
+
+    # Changes a title in place, which nothing observes, then adds a row
+    def shout_and_add(params)
+      find(params[:id])['title'] << '!'
+      add(params)
     end
 
     def clear_done

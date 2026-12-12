@@ -51,9 +51,9 @@ module LiveCable
           collect_statics(part, state, needed)
 
           previous = state.nodes[index]
-          state.nodes[index] = part
-
-          previous ? Tree.diff(previous, part) : part
+          update = previous ? Tree.diff(previous, part) : part
+          state.nodes[index] = held(previous, update)
+          update
         end
 
         state.sent_scopes.merge(needed.keys)
@@ -62,6 +62,19 @@ module LiveCable
       end
 
       private
+
+      # What the client holds once it applies the update: built from a copy of
+      # what was sent, so the rendered values the app may still change in place
+      # aren't shared with it
+      #
+      # @param previous [Hash{String => Object}, nil] The node held before
+      # @param update [Hash{String => Object}, nil] What was sent for it
+      # @return [Hash{String => Object}]
+      def held(previous, update)
+        return previous if update.nil?
+
+        previous ? Tree.apply(previous, update.deep_dup) : update.deep_dup
+      end
 
       # @return [Hash{String => State}] By template
       attr_reader :states
