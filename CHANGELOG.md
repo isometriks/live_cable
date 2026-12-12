@@ -6,6 +6,18 @@ The Ruby gem (`live_cable`) and the npm package (`@isometriks/live_cable`) are
 released together and share a single version number. Entries below note which
 side of the pair a change affects when it isn't both.
 
+## Unreleased
+
+### Fixed
+
+- **A row another process committed while a `reactive_query` rendered could
+  stay off the page.** (gem) When the fingerprint couldn't come from the
+  records the block loaded, as for `&:count`, an `eager_load` or a `select`,
+  it was taken by a second query after the block. A row committed between
+  the two was counted in the fingerprint but not rendered, so the `refresh`
+  its own broadcast triggered found nothing changed. That query now runs
+  before the block.
+
 ## 0.6.0 - 2026-11-12
 
 ### Upgrading from 0.5
