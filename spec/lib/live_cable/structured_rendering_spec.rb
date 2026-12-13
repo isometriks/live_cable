@@ -73,20 +73,6 @@ RSpec.describe 'Rendering a component whose markup is mostly control blocks' do
     expect(component.rendered).to have_css('[data-testid="empty"]')
   end
 
-  it 'sends a full render after one that could not be delivered' do
-    component = mount_with('Milk', 'Eggs')
-    channel = component.component.instance_variable_get(:@channel)
-
-    # A component a parent rendered inline has no channel yet
-    component.component.instance_variable_set(:@channel, nil)
-    component.perform(:rename, id: 1, title: 'Eggs, free range')
-    component.component.instance_variable_set(:@channel, channel)
-
-    component.perform(:add, title: 'Bread')
-
-    expect(titles(component)).to eq(['Bread', 'Milk', 'Eggs, free range'])
-  end
-
   it 'answers with an ack when the blocks an action re-runs render the same values' do
     component = mount_with('Milk')
     component.clear_broadcasts

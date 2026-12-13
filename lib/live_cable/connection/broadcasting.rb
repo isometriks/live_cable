@@ -23,7 +23,7 @@ module LiveCable
         synchronize do
           component.connect(channel)
 
-          if rendered && !component.render_pending? && !component.unsent_render?
+          if rendered && !component.render_pending?
             component.broadcast_subscribe
           else
             self.shipped_shared = nil
@@ -73,8 +73,7 @@ module LiveCable
               handle_error(component, error)
             end
 
-            # A frame with no channel to go out on carries nothing, so the children it rendered still need their own
-            add_tree(component, :rendered_children, rendered) if component.live_channel?
+            add_tree(component, :rendered_children, rendered)
           end
         end
 

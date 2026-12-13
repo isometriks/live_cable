@@ -72,8 +72,6 @@ module LiveCable
           # Track which template we're rendering
           current_template_path = to_partial_path
 
-          # Initialize static_sent hash and track previous template
-          @static_sent ||= {}
           @previous_template_path ||= nil
 
           # Detect template change - if template changed, force dynamic render
@@ -159,7 +157,7 @@ module LiveCable
 
           # A frame with no subscription to carry it is dropped, so the client never gets these parts
           if render_context.root_component.subscribed?
-            @static_sent[previous_template_path] = true
+            static_sent[previous_template_path] = true
             @render_halted = false
           end
 
@@ -192,21 +190,12 @@ module LiveCable
         previous_render_context&.owned_children || []
       end
 
-      # Forgets what this component and the children rendered inside it were
-      # sent, so their next renders are full ones. For a render that was not
-      # delivered.
-      #
-      # @return [void]
-      def forget_rendered_tree
-        self.static_sent = {}
-        self.tree_tracker = nil
-        rendered_children.each(&:forget_rendered_tree)
-      end
-
       private
 
-      # @return [Hash<String, Boolean>]
-      attr_accessor :static_sent
+      # @return [Hash<String, Boolean>] the templates the client holds a whole render of
+      def static_sent
+        @static_sent ||= {}
+      end
 
       # @return [String, nil]
       attr_reader :previous_template_path
@@ -230,9 +219,6 @@ module LiveCable
       def tree_tracker
         @tree_tracker ||= LiveCable::Rendering::TreeTracker.new
       end
-
-      # @return [LiveCable::Rendering::TreeTracker, nil]
-      attr_writer :tree_tracker
 
       # @param node [Hash{String => Object}] A structured part
       # @param template [LiveCable::Rendering::Partial]
