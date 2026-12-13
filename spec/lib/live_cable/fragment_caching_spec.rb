@@ -50,6 +50,65 @@ RSpec.describe 'The cache helper in a .live.erb template' do
     end
   end
 
+  describe 'digests' do
+    let(:views) { Pathname(Dir.mktmpdir) }
+
+    around do |example|
+      paths = ApplicationController.view_paths
+      ApplicationController.prepend_view_path(views.to_s)
+      write('live/cached_card.html.live.erb', <<~ERB)
+        <div>
+          <% cache 'cached-card' do %><%= render 'live/cached_card/body' %><% end %>
+        </div>
+      ERB
+      write('live/cached_card/_body.html.live.erb', <<~ERB)
+        <p data-testid="body"><%= render 'live/cached_card/inner' %> <%= render 'live/cached_card/plain' %></p>
+      ERB
+      write('live/cached_card/_inner.html.live.erb', 'inner 1')
+      write('live/cached_card/_plain.html.erb', 'plain 1')
+      example.run
+    ensure
+      ApplicationController.view_paths = paths
+      ActionView::LookupContext::DetailsKey.clear
+      FileUtils.rm_rf(views)
+    end
+
+    def write(path, source)
+      views.join(path).dirname.mkpath
+      views.join(path).write(source)
+      ActionView::LookupContext::DetailsKey.clear
+    end
+
+    def digest
+      finder = ApplicationController.new.lookup_context
+      ActionView::Digestor.digest(name: 'live/cached_card', format: :html, finder:)
+    end
+
+    it 'changes when a live partial the template inlines changes, however deep' do
+      before = digest
+      write('live/cached_card/_inner.html.live.erb', 'inner 2')
+
+      expect(digest).not_to eq(before)
+    end
+
+    it 'changes when a plain partial an inlined partial renders changes' do
+      before = digest
+      write('live/cached_card/_plain.html.erb', 'plain 2')
+
+      expect(digest).not_to eq(before)
+    end
+
+    it 'expires a stored fragment when an inlined partial changes' do
+      expect(live_mount('cached_card').rendered).to have_css('[data-testid="body"]', exact_text: 'inner 1 plain 1')
+
+      write('live/cached_card/_inner.html.live.erb', 'inner 2')
+
+      expect(live_mount('cached_card').rendered).to have_css('[data-testid="body"]', exact_text: 'inner 2 plain 1')
+      expect(prerender('cached_card')).to have_css('[data-testid="body"]', exact_text: 'inner 2 plain 1')
+      expect(cached_keys.grep(/cached-card/).size).to eq(2)
+    end
+  end
+
   describe 'around a component rendered with live(...)' do
     let(:child_a) { '[data-testid="row-a"] > [data-testid="child-component"]' }
 

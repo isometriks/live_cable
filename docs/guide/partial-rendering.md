@@ -598,7 +598,9 @@ Rails' `cache` helper works in a `.live.erb` template, and page loads and socket
 </div>
 ```
 
-As in any Rails view, the key carries the component template's digest, so editing the template expires its fragments, and two components that use the same key keep separate fragments. Partials the template renders aren't part of that digest, live partials included, so put a version in the key when a cached block renders one. A live partial can't use `cache` itself.
+As in any Rails view, the key carries a digest of the component template and of the partials it renders, so editing the template or one of its partials expires its fragments, and two components that use the same key keep separate fragments. The digest follows renders with a literal path, as Rails' dependency tracker finds them: live partials, the partials they render in turn, and plain `.html.erb` partials. A partial whose path is in a variable isn't followed, so name it in a `<%# Template Dependency: shared/badge %>` comment, as in any Rails view. A live partial can't use `cache` itself.
+
+A `cache` block in a page around `live(...)` carries the page's digest, which doesn't cover the component's template, so put a version in its key.
 
 A `cache` block that renders a component with `live(...)` is rendered every time and never stored. A stored copy would skip the `live(...)` call, so the parent would lose track of the child, and a page load would get a socket render's placeholder in place of the child's HTML. Cache inside the child's own template instead.
 

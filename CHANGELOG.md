@@ -41,6 +41,9 @@ Upgrade the gem and the npm package together.
   write there costs one extra render per child on every page load; set state
   that doesn't need the connection in `before_render`, or write only when the
   value changes.
+- The `cache` keys of a `.live.erb` template that renders partials change
+  once, because its digest now covers those partials, so its stored fragments
+  are rendered again after the upgrade.
 - In `LiveCable::Testing`, a child that a parent rendered inline is no longer
   rendered on its own until it subscribes. A spec that expected such a child
   to render, or that connected one by hand with
@@ -129,6 +132,15 @@ Upgrade the gem and the npm package together.
   frames, so a subscribed child appeared as the parent last rendered it. The
   harness now keeps one render state per live id on each connection, as the
   client does, and every channel applies its frames to it (gem).
+- **Editing a partial that a `.live.erb` template renders didn't expire the
+  template's `cache` fragments.** A fragment's key carries the digest of the
+  template, and of the partials Rails' dependency tracker finds in it, but no
+  tracker was registered for `.live.erb`, so the digest covered the
+  template's own source only. A change to a live partial, which is compiled
+  into the template, or to a plain partial it renders, kept serving the old
+  fragment. `.live.erb` templates now use the tracker Rails uses for ERB, so
+  the digest follows their renders with a literal path, and the renders in
+  those partials (gem).
 - **When a loading state ended, a `live-disable-with` element went back to the
   label and disabled state it had when the message went out, over anything the
   server had rendered into it meanwhile.** A render that reached a pending
