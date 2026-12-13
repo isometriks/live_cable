@@ -1,0 +1,16 @@
+<div>
+  <p><%= mode.inspect %></p>
+  <%= render 'live/lp_boom/top' %>
+  <%= raise 'template boom' if mode == 'template' %>
+  <%= render 'live/lp_boom/outer' %>
+  <ul>
+    <%= render partial: 'live/lp_boom/item', collection: items, as: :item %>
+  </ul>
+  <%
+    count = items.size
+    raise 'multi-line boom' if mode == 'multi-line'
+  %>
+  <% if mode %>
+    <b><%= count %> <%= raise 'branch boom' if mode == 'branch' %></b>
+  <% end %>
+</div>

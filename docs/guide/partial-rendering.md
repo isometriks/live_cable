@@ -446,6 +446,10 @@ the line and the fix:
 A live partial rendered any other way, with a path in a variable, from a
 `.html.erb` view or a mailer, raises an error when it renders.
 
+An error a live partial's code raises while it renders has the partial's file
+and line in its backtrace, above the line that renders it, as described in
+[Template lines](./error-handling.md#template-lines).
+
 Live partials are found in `ApplicationController`'s view paths, which socket
 renders use too. A `prepend_view_path` in another controller doesn't apply.
 In development, editing a live partial takes effect on the next page load, as

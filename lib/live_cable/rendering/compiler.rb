@@ -42,11 +42,16 @@ module LiveCable
       #   to nodes rather than HTML strings; specs turn it off to check both render the same HTML
       # @param live_partials [LivePartials::Inliner, nil] Inlines the live
       #   partials this file renders; nil compiles renders as plain calls
-      def initialize(engine, options = {}, structured: true, live_partials: nil)
+      # @param marks [LineMap::Marks, nil] Records where each tag's Ruby came
+      #   from; nil leaves the code unmarked
+      # @param file [String, nil] The identifier of the file being compiled
+      def initialize(engine, options = {}, structured: true, live_partials: nil, marks: nil, file: marks&.files&.first)
         super(engine, options)
 
         @structured = structured
         @live_partials = live_partials
+        @marks = marks
+        @file = file
         @opaque_depth = 0
         @next_tag = nil
         @scope_count = 0
@@ -58,10 +63,10 @@ module LiveCable
       # @param node [Herb::AST::ERBContentNode]
       # @return [void]
       def visit_erb_content_node(node)
+        start = tokens.length
         site = live_partials&.site_for(node)
-        return super unless site
-
-        inline_partial(node, site)
+        site ? inline_partial(node, site) : super
+        locate(node, start)
       end
 
       # Sentinel tokens carry a "\n" value so herb's whitespace helpers
@@ -77,7 +82,9 @@ module LiveCable
         self.next_tag = nil
 
         @tokens << [:block_start, "\n"]
+        start = tokens.length
         super do
+          locate(node, start)
           tag_code_token(tag) if tag && node.content
           block&.call
         end
@@ -88,6 +95,7 @@ module LiveCable
       # @return [void]
       def visit_erb_block_node(node)
         live_partials&.check!(node)
+        start = tokens.length
 
         if !structuring?
           wrap_block { super }
@@ -100,6 +108,8 @@ module LiveCable
             opaque { super }
           end
         end
+
+        locate(node, start, node.end_node)
       end
 
       # @param node [Herb::AST::ERBIfNode]
@@ -207,9 +217,9 @@ module LiveCable
       end
 
       def generate_output
-        tokens = optimize_tokens(@tokens)
+        optimized = optimize_tokens(marks ? tokens.map { |token| marks.mark(token) } : tokens)
 
-        tokens.map do |type, value, context|
+        optimized.map do |type, value, context|
           if type == :block
             generate_block(value)
             self.output_seen = true
@@ -305,6 +315,12 @@ module LiveCable
       # @return [LiveCable::Rendering::LivePartials::Inliner, nil]
       attr_reader :live_partials
 
+      # @return [LiveCable::Rendering::LineMap::Marks, nil]
+      attr_reader :marks
+
+      # @return [String, nil]
+      attr_reader :file
+
       # @return [LiveCable::Rendering::TreeBuilder::Structure, nil] The tag for
       #   the code token the next control node emits
       attr_accessor :next_tag
@@ -340,7 +356,8 @@ module LiveCable
 
         opening, closing = partial_structure(site)
 
-        nested = self.class.new(engine, { escape: }, structured:, live_partials: live_partials.nested(site.file))
+        nested = self.class.new(engine, { escape: }, structured:, live_partials: live_partials.nested(site.file),
+          marks:, file: site.file.template.identifier)
         nested.opaque_depth = opaque_depth
         nested.scope_count = scope_count
         site.file.ast.accept(nested)
@@ -400,6 +417,34 @@ module LiveCable
       # @return [Boolean]
       def partial_end?(token)
         token && token[0] == :block_end && token[2] == :partial_end
+      end
+
+      # Records where the Ruby of the tokens a tag added came from. A block
+      # tag's closing `end` comes from its end tag.
+      #
+      # @param node [Herb::AST::Node] The tag
+      # @param start [Integer] The index of the first token it added
+      # @param end_node [Herb::AST::Node, nil] The tag that closes it
+      # @return [void]
+      def locate(node, start, end_node = nil)
+        return unless marks && node.content
+
+        (start...tokens.length).each do |index|
+          type, code, *rest = tokens[index]
+          next unless TreeBuilder::CODE_TYPES.include?(type) && !marks.located?(code)
+
+          # A frozen string literal can be shared by several tokens
+          tokens[index] = [type, code = code.dup, *rest] if code.frozen?
+          source = type == :expr_block_end && end_node&.content ? end_node : node
+          marks.locate(code, file, *tag_lines(source))
+        end
+      end
+
+      # @param node [Herb::AST::Node] A tag
+      # @return [Array(Integer, Integer)] The line its Ruby starts on, and how many it spans
+      def tag_lines(node)
+        value = node.content.value
+        [node.content.location.start.line + value[/\A\s*/].count("\n"), value.strip.count("\n") + 1]
       end
 
       # @return [Boolean]

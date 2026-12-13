@@ -13,11 +13,14 @@ module LiveCable
       # @param virtual_path [String, nil]
       # @param live_partials [LiveCable::Rendering::LivePartials::Inliner, nil]
       #   The partials inlined into the template, checked for reads of its locals
+      # @param marks [LiveCable::Rendering::LineMap::Marks, nil] The files the
+      #   parts' line marks refer to
       # rubocop:disable Lint/MissingSuper
-      def initialize(identifier = nil, virtual_path = nil, live_partials: nil)
+      def initialize(identifier = nil, virtual_path = nil, live_partials: nil, marks: nil)
         @identifier = identifier
         @virtual_path = virtual_path
         @live_partials = live_partials
+        @marks = marks
         @newline_pending = 0
         @parts = []
         @statics = {}
@@ -35,6 +38,7 @@ module LiveCable
       def src
         metadata = build_metadata
         args = [parts, metadata, identifier, virtual_path].map(&:inspect) << '@current_template' << statics.inspect
+        args << marks.files.inspect if marks
         partial = "::LiveCable::Rendering::Partial.new(#{args.join(', ')})"
         digest = Digest::SHA256.hexdigest(partial)
 
@@ -51,6 +55,9 @@ module LiveCable
 
       # @return [LiveCable::Rendering::LivePartials::Inliner, nil]
       attr_reader :live_partials
+
+      # @return [LiveCable::Rendering::LineMap::Marks, nil]
+      attr_reader :marks
 
       # @return [Integer]
       attr_reader :newline_pending

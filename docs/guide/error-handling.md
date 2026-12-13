@@ -44,6 +44,18 @@ An error occurred
 
 All errors are also reported via `Rails.error.report`, so they will appear in your configured error tracker (Sentry, Honeybadger, etc.) regardless of the `verbose_errors` setting.
 
+### Template lines
+
+An error raised in a `.live.erb` template's Ruby points at the template's file and line, as in any Rails view. Code from a [live partial](./partial-rendering.md#live-partials) points at the partial, with the line that renders it below, so an error two partials deep reads, once Rails' backtrace cleaner has left out the gems' frames:
+
+```
+app/views/live/chat/_author.html.live.erb:3:in '_app_views_live_chat__author_html_live_erb'
+app/views/live/chat/_message.html.live.erb:2:in '_app_views_live_chat__message_html_live_erb'
+app/views/live/chat.html.live.erb:7:in '_app_views_live_chat_html_live_erb'
+```
+
+The backtrace is the exception's own, so the error box, `Rails.error.report`, your logs and Rails' error page for a page load all show these lines. A frame of the template's own bookkeeping, around a block or a partial, points at the line of the tag it belongs to. A Ruby syntax error in a component template names the template line too.
+
 ## Configuration
 
 Override the default in an initializer:

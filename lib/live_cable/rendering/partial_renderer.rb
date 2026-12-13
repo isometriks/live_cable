@@ -49,6 +49,9 @@ module LiveCable
             end
           end
         end
+      rescue StandardError, ScriptError => e
+        self.class.partial.rewrite_backtrace(e)
+        raise
       end
 
       # Pass through renders to the view context, otherwise method_missing will pass
