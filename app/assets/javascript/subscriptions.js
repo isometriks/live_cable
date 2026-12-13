@@ -22,7 +22,7 @@ import { createConsumer } from "@rails/actioncable"
 import morphdom from "morphdom"
 import DOM from "@isometriks/live_cable/dom"
 import { applyPart, renderParts } from "@isometriks/live_cable/tree"
-import { nodeAt, patchRows, rowOpLoops } from "@isometriks/live_cable/rows"
+import { builtRows, nodeAt, patchRows, rowOpLoops } from "@isometriks/live_cable/rows"
 
 const consumer = createConsumer()
 
@@ -48,6 +48,50 @@ function decodeChildId(escapedId) {
  */
 function childComment(escapedId) {
   return `<!--live-cable-child ${encodeURIComponent(decodeChildId(escapedId))}-->`
+}
+
+/**
+ * Whether the rows a refresh's row ops build place every child render it
+ * carries, directly or inside a child they place, so that building them
+ * applies all of it.
+ * @param {Array} loops - From rowOpLoops
+ * @param {Object} children - Child results by live id
+ * @param {Object.<string, string[]>} statics
+ * @returns {boolean}
+ */
+function rowsPlaceChildren(loops, children, statics) {
+  const pending = new Set(Object.keys(children))
+
+  if (pending.size === 0) {
+    return true
+  }
+
+  const html = builtRows(loops, statics)
+
+  while (html.length > 0 && pending.size > 0) {
+    for (const [, escapedId] of html.pop().matchAll(CHILD_PLACEHOLDER)) {
+      const liveId = decodeChildId(escapedId)
+
+      if (pending.delete(liveId)) {
+        html.push(resultHTML(children[liveId]))
+      }
+    }
+  }
+
+  return pending.size === 0
+}
+
+/**
+ * @param {Object} result - A child's render
+ * @returns {string} Its HTML, or nothing when it is a diff against a render
+ *   held elsewhere
+ */
+function resultHTML(result) {
+  try {
+    return renderParts(result['p'], result['s'] ?? {})
+  } catch {
+    return ''
+  }
 }
 
 /**
@@ -856,7 +900,8 @@ class ComponentState {
   }
 
   /**
-   * Apply a refresh that carries nothing but row ops for keyed loops.
+   * Apply a refresh that carries nothing but row ops for keyed loops, and
+   * child renders for the rows they build.
    * @param {Object} refresh
    * @returns {Array<{before: Object, after: Object, ops: Array}>|null} The
    *   loops it changed, or null, having applied nothing, for any other refresh
@@ -864,13 +909,13 @@ class ComponentState {
   applyRowOps(refresh) {
     const tid = refresh['h'] || this.#lastTemplate || 'default'
     const stored = this.#partsByTemplate[tid]
-    const children = refresh['c'] && Object.keys(refresh['c']).length > 0
 
-    if (tid !== this.#lastTemplate || !stored || children) {
+    if (tid !== this.#lastTemplate || !stored) {
       return null
     }
 
-    const loops = rowOpLoops(stored, refresh['p'])
+    const found = rowOpLoops(stored, refresh['p'])
+    const loops = found && rowsPlaceChildren(found, refresh['c'] ?? {}, { ...this.statics, ...refresh['s'] }) ? found : null
 
     if (loops) {
       this.#apply(refresh)
@@ -1510,7 +1555,9 @@ class Subscription {
     const missed = finished && this.#componentState.renderCount !== this.#renderCountAtSend
     const loops = refresh && !missed ? this.#componentState.applyRowOps(refresh) : null
 
-    if (loops && this.#patchRows(loops, morphing)) {
+    const consumed = new Set()
+
+    if (loops && this.#patchRows(loops, morphing, consumed)) {
       // What a morph of the whole component would have done besides the rows
       if (reply) {
         if (!stillLoading) {
@@ -1523,7 +1570,10 @@ class Subscription {
       return
     }
 
-    this.#morph(this.#buildRefreshDOM(loops ? null : refresh, true, answered), morphing)
+    // Children the rows built took their renders, and are built from those
+    const children = Object.fromEntries(Object.entries(childResults).filter(([liveId]) => !consumed.has(liveId)))
+
+    this.#morph(this.#buildRefreshDOM(loops ? null : refresh, true, answered, children), morphing)
 
     if (!rootElement.hasAttribute('live-ignore')) {
       noteShown(rootElement, this.#componentState)
@@ -1556,11 +1606,13 @@ class Subscription {
    * component alone.
    * @param {Array} loops - From ComponentState#applyRowOps
    * @param {Object} morphing - What #morphOptions needs
+   * @param {Set<string>} consumed - Collects the live ids of the children
+   *   whose renders new rows took, even when the rows can't be patched
    * @returns {boolean} Whether the rows could be patched in place
    * @private
    */
-  #patchRows(loops, morphing) {
-    const { rootElement, focused } = morphing
+  #patchRows(loops, morphing, consumed) {
+    const { rootElement, focused, childResults } = morphing
     // Number, date and the like have no selection to take
     const selection = isTypedField(focused) && typeof focused.selectionStart === 'number'
       ? [focused.selectionStart, focused.selectionEnd]
@@ -1568,14 +1620,21 @@ class Subscription {
 
     const patched = patchRows(rootElement, loops, this.#componentState.statics, {
       buildRow: (html, namespace) => {
-        const row = createRowFromHTML(html, namespace)
-        this.#fillChildren(row, {})
+        // A row that is only a child's placeholder becomes the child's element
+        const holder = document.createDocumentFragment()
+        const built = createRowFromHTML(html, namespace)
+        if (built) {
+          holder.append(built)
+        }
+        this.#fillChildren(holder, childResults, false, new Set(), consumed)
+        const row = holder.firstChild
         if (row instanceof Element) {
           rememberHidden(row)
         }
         return row
       },
       morphRow: (fromEl, toEl) => morphdom(fromEl, toEl, this.#morphOptions(morphing)),
+      rendered: liveId => liveId in childResults,
     })
 
     // Moving a row takes focus from what it holds
@@ -1747,10 +1806,12 @@ class Subscription {
   /**
    * @param {Object|null} refresh
    * @param {boolean} [keep] - Whether children the page shows as they are may be kept
+   * @param {Set<Element>} [answered]
+   * @param {Object} [childResults] - Child results by live id, the refresh's by default
    * @returns {HTMLElement}
    * @private
    */
-  #buildRefreshDOM(refresh, keep = true, answered = new Set()) {
+  #buildRefreshDOM(refresh, keep = true, answered = new Set(), childResults = refresh?.c || {}) {
     const rootNode = this.#componentState.createRefresh(refresh)
     noteShown(rootNode, this.#componentState)
     this.#keptChildren = []
@@ -1768,7 +1829,7 @@ class Subscription {
       DOM.mutate(child)
     })
 
-    this.#fillChildren(rootNode, refresh?.c || {}, keep, answered)
+    this.#fillChildren(rootNode, childResults, keep, answered)
 
     return rootNode
   }
@@ -1781,9 +1842,11 @@ class Subscription {
    * @param {Node} rootNode
    * @param {Object} childResults - Child results by live id
    * @param {boolean} [keep] - Whether such children may be kept
+   * @param {Set<Element>} [answered]
+   * @param {Set<string>} [consumed] - Collects the live ids whose results it applied
    * @private
    */
-  #fillChildren(rootNode, childResults, keep = false, answered = new Set()) {
+  #fillChildren(rootNode, childResults, keep = false, answered = new Set(), consumed = new Set()) {
     const placeholders = childPlaceholders(rootNode)
     const replaced = new Set()
     const root = this.#controller?.element
@@ -1800,6 +1863,10 @@ class Subscription {
       }
 
       replaced.add(liveId)
+
+      if (childResult) {
+        consumed.add(liveId)
+      }
 
       const componentState = subscriptionManager.getComponentState(liveId)
       let childElement

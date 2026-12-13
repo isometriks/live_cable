@@ -706,13 +706,47 @@ module LiveCable
         end
 
         element = significant.first
-        return unless significant.one? && element.is_a?(Herb::AST::HTMLElementNode)
+        return unless significant.one?
+        return live_call_key_code(element, variables) if element.is_a?(Herb::AST::ERBContentNode)
+        return unless element.is_a?(Herb::AST::HTMLElementNode)
 
         attribute = element.open_tag.children.grep(Herb::AST::HTMLAttributeNode).find do |candidate|
           KEY_ATTRIBUTES.include?(attribute_name(candidate))
         end
 
         attribute && attribute_value_code(attribute, variables)
+      end
+
+      # The key of a row that is only a live(...) call: the live id of the
+      # child it renders, when its name and id: read only the loop's variables.
+      #
+      # @param node [Herb::AST::ERBContentNode]
+      # @param variables [Array<Symbol>] The loop's variables
+      # @return [String, nil] Ruby that computes a row's key
+      def live_call_key_code(node, variables)
+        return unless node.tag_opening.value.start_with?('<%=')
+
+        result = Prism.parse(node.content.value.strip)
+        call = result.value.statements.body.first if result.success? && result.value.statements.body.one?
+        return unless call.is_a?(Prism::CallNode) && call.name == :live && call.receiver.nil? && call.block.nil?
+
+        name, options = call.arguments&.arguments
+        id = live_call_id(options)
+        # id: alone passes the variable named id
+        id_code = id.is_a?(Prism::ImplicitNode) ? id.value.name.to_s : id&.slice
+        return unless name && id && pure_node?(name, variables) && pure_read?(id_code, variables)
+
+        "[(#{name.slice}\n).to_s, '/', LiveCable::Component.resolve_id((#{id_code}\n)).to_s].join"
+      end
+
+      # @param options [Prism::Node, nil] The live(...) call's second argument
+      # @return [Prism::Node, nil] The value it passes as id:, an ImplicitNode for a bare id:
+      def live_call_id(options)
+        return unless options.is_a?(Prism::KeywordHashNode)
+
+        options.elements.find do |element|
+          element.is_a?(Prism::AssocNode) && element.key.is_a?(Prism::SymbolNode) && element.key.unescaped == 'id'
+        end&.value
       end
 
       # @param attribute [Herb::AST::HTMLAttributeNode]

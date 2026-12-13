@@ -1,0 +1,11 @@
+<div>
+  <ul data-testid="stack">
+    <% cards.each do |card| %>
+      <%= live('stack_card', id: card[:id], card:) %>
+    <% end %>
+  </ul>
+  <button live-action="prepend" data-testid="prepend">Prepend</button>
+  <button live-action="rotate" data-testid="rotate">Rotate</button>
+  <button live-action="drop_first" data-testid="drop">Drop</button>
+  <button live-action="rename_first" data-testid="rename">Rename</button>
+</div>

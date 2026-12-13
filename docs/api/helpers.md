@@ -78,6 +78,8 @@ Passing a reactive value, an element of one, or a collection built from one keep
 
 When the parent re-renders the `live(...)` call and nothing changed for the child, the child isn't rendered: the page keeps it as it is and its render callbacks don't run. See [When a Parent Renders a Child](/guide/lifecycle-callbacks#when-a-parent-renders-a-child).
 
+In a `.live.erb` loop whose body is only a `live(...)` call, each row is keyed by the child's live id, so adding, removing or reordering children sends only row ops and the new children's renders. See [Row Keys](/guide/partial-rendering#row-keys).
+
 ## `live_cable_identity_tag`
 
 Renders a `<meta name="live-cable-identity">` tag carrying a digest of who the
@@ -226,7 +228,7 @@ Provides identity hints for list items to preserve DOM elements during reorderin
 - Dynamic lists where items can be added/removed
 - When you want to preserve input focus or other element state
 
-In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body renders also keys its rows, so the server sends only the rows that changed and the client patches them in place. See [Row Keys](/guide/partial-rendering#row-keys).
+In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body renders also keys its rows, so the server sends only the rows that changed and the client patches them in place. A loop body that is only a `live(...)` call needs no key: its rows are keyed by the child's live id. See [Row Keys](/guide/partial-rendering#row-keys).
 
 **Best practices:**
 - Use stable identifiers (database IDs, UUIDs)

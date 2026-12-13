@@ -1,0 +1,5 @@
+<li id="card-<%= card[:id] %>" data-testid="card-<%= card[:id] %>">
+  <span data-testid="card-title-<%= card[:id] %>"><%= card[:title] %></span>
+  <button live-action="bump" data-testid="card-bump-<%= card[:id] %>">bumps <%= bumps %></button>
+  <input name="note" data-testid="card-note-<%= card[:id] %>">
+</li>

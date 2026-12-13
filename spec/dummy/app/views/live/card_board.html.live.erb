@@ -1,0 +1,13 @@
+<div>
+  <ul data-testid="todo">
+    <% todo.each do |card| %>
+      <%= live('stack_card', id: card[:id], card:) %>
+    <% end %>
+  </ul>
+  <ul data-testid="done">
+    <% done.each do |card| %>
+      <%= live('stack_card', id: card[:id], card:) %>
+    <% end %>
+  </ul>
+  <button live-action="finish" live-value-id="2" data-testid="finish-2">Finish Two</button>
+</div>

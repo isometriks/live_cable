@@ -106,6 +106,23 @@ Upgrade the gem and the npm package together.
   `live_mount` now connects and first renders under the connection lock, as
   production does, and `unmount` disconnects under it (gem).
 
+### Changed
+
+- **Adding, removing or reordering children in a loop whose body is only a
+  `live(...)` call sent every row after the change and rebuilt the whole
+  list.** The loop had no element to key its rows by, so they were matched
+  by position, and the docs asked for a wrapping element with a `live-key`.
+  The compiler now keys such a loop by the child's live id, the name and
+  `id:` passed to `live`, under the same rule as `id` and `live-key`: they
+  may only read the loop's own variables. An insertion now sends one row op
+  and the new child's render, and the client inserts, moves and removes the
+  children's root elements in place, finding each by its component and id,
+  so the other children, what was typed into them and their subscriptions
+  are left alone. A render that also carries a render of a child already on
+  the page still rebuilds and morphs the component. The wrapped form keeps
+  working. See
+  [Row Keys](https://livecable.io/guide/partial-rendering#row-keys).
+
 ### Fixed
 
 - **A reactive write in `after_render` or `after_connect`, an inline child's

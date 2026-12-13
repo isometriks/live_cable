@@ -7,8 +7,9 @@ RSpec.describe 'A child id in the parent render' do
 
   let(:markup) { '"></LiveCable><img src=x onerror=alert(1)><LiveCable child-live-id="x' }
 
+  # Row keys are compared by the client, never parsed as markup
   def parts(list)
-    list.broadcasts(:_refresh).last[:_refresh][:p].join
+    list.broadcasts(:_refresh).last[:_refresh][:p].map { |part| part.is_a?(Hash) ? part.except('k') : part }.join
   end
 
   it "doesn't put markup from a child's id into the page" do
