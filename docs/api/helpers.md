@@ -76,6 +76,8 @@ A child its parent stops rendering is destroyed, and rendering it again later bu
 
 Passing a reactive value, an element of one, or a collection built from one keeps its change tracking, so the child's changes re-render the parent too. When the parent re-renders the `live(...)` call after changing that value in place, the child re-renders with it. See [Accessing Reactive Variables in Views](/guide/reactive-variables#accessing-reactive-variables-in-views).
 
+When the parent re-renders the `live(...)` call and nothing changed for the child, the child isn't rendered: the page keeps it as it is and its render callbacks don't run. See [When a Parent Renders a Child](/guide/lifecycle-callbacks#when-a-parent-renders-a-child).
+
 ## `live_cable_identity_tag`
 
 Renders a `<meta name="live-cable-identity">` tag carrying a digest of who the

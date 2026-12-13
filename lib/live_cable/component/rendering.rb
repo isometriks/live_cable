@@ -190,6 +190,20 @@ module LiveCable
         previous_render_context&.owned_children || []
       end
 
+      # @api private
+      # Keeps the page's copy of a child its parent renders again, rather
+      # than rendering it, when the render would send nothing.
+      #
+      # @param parent_context [LiveCable::RenderContext] the parent's
+      # @return [Boolean] whether it was kept
+      def keep_render(parent_context)
+        return false unless render_unchanged?
+
+        parent_context.add_component(self)
+        rendered_children.clear
+        true
+      end
+
       private
 
       # @return [Hash<String, Boolean>] the templates the client holds a whole render of
@@ -209,6 +223,15 @@ module LiveCable
       # @return [Boolean] whether a render callback halted a render since the
       #   last one sent, whose changes the next render must still send
       attr_reader :render_halted
+
+      # @return [Boolean] whether the client holds a whole render of the same
+      #   template that no callback halted since, and nothing changed for it
+      def render_unchanged?
+        template_path = previous_template_path
+        return false if template_path.nil? || render_halted || !static_sent[template_path]
+
+        live_connection.changeset_for(self).empty? && to_partial_path == template_path
+      end
 
       def halted_callback_hook(filter, name)
         @render_halted = true if name == :render
