@@ -24,6 +24,9 @@ module LiveCable
 
     initializer 'live_cable.renderer' do |_app|
       ActionView::Template.register_template_handler(:'live.erb', Rendering::Handler)
+      # RubyTracker reads compiled Ruby, where a .live.erb template's renders are strings or inlined
+      require 'action_view/dependency_tracker'
+      ActionView::DependencyTracker.register_tracker(:'live.erb', ActionView::DependencyTracker::ERBTracker)
     end
 
     initializer 'live_cable.action_cable' do
