@@ -78,6 +78,8 @@ module LiveCableHelper
     return render_live_child(component).tap { component.mark_changed_props(render_context) } if track
 
     component.mark_changed_props(render_context)
+    return live_child_placeholder(component.live_id) if component.keep_render(render_context)
+
     render_live_child(component)
   end
 

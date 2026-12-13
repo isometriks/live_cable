@@ -49,6 +49,32 @@ Upgrade the gem and the npm package together.
   or its render if anything changed for it since its parent rendered it: call
   `clear_broadcasts` on the child before asserting on what a later action
   sends.
+- A child that its parent renders again is now rendered only when something
+  changed for it: one of its own reactive variables, a shared variable it
+  reads, or an Array, Hash or record its parent passed it that changed in
+  place. Otherwise its `before_render`, `after_render` and `around_render`
+  callbacks don't run and the page keeps it as it is; 0.6 rendered it, ran
+  them, and sent nothing. A child that derives a value in `before_render` from
+  something LiveCable doesn't track, such as the time or a query, now derives
+  it only when something it tracks changes: read the query with a
+  `reactive_query`, or set the value from an action or a `stream_from`
+  callback. Such a child also sends no Action View `render_template`
+  notification for that render.
+
+### Changed
+
+- **A parent that rendered a list of children again rendered every one of
+  them, though only those whose state changed sent anything.** Each
+  `live(...)` call the parent's render ran again built the child's locals,
+  looked up and rendered its template and ran its render callbacks, about
+  110 µs a child, for every part to come back unchanged. A child with nothing
+  pending, whose template is the same and whose last whole render the page
+  holds, is now kept as the page shows it: the parent's frame leaves it out,
+  as it did, and the child does no work. With `LiveCable::Testing`, a
+  one-row rename on a 200-child board renders in 8 ms instead of 30 ms, and
+  in 44 ms instead of 156 ms with 1,000 children. See
+  [When a Parent Renders a Child](https://livecable.io/guide/lifecycle-callbacks#when-a-parent-renders-a-child)
+  (gem).
 
 ### Added
 

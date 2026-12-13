@@ -1,0 +1,8 @@
+<div>
+  <ul>
+    <% rows.each do |row| %>
+      <li data-board="<%= title %>"><%= live('kept_cell', id: "cell-#{row['id']}", row:) %></li>
+    <% end %>
+  </ul>
+  <%= render 'live/kept/frame', label: title %>
+</div>

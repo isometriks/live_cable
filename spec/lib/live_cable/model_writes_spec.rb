@@ -35,4 +35,15 @@ RSpec.describe 'Writes to models held in reactive variables' do
 
     expect(list.rendered).to have_css('[data-testid="done"]', text: '1')
   end
+
+  it 'keeps a child as it was created when its parent passes it another instance of its record' do
+    list = live_mount('record_list')
+    list.clear_broadcasts
+
+    list.perform(:pass_fresh_first)
+
+    expect(list.broadcasts(:_refresh).sole[:_refresh]).not_to have_key(:c)
+    expect(list.rendered).to have_css('[data-testid="done"]', text: '1')
+    expect(list.rendered).to have_css('[data-testid="row-done"]', exact_text: 'false', count: 2)
+  end
 end

@@ -8,7 +8,7 @@ LiveCable provides four events you can hook into:
 
 - **`connect`**: Triggered when the component is first subscribed to the channel (only once per component lifecycle)
 - **`disconnect`**: Triggered when the component is unsubscribed from the channel
-- **`render`**: Triggered around each render and broadcast, including the initial render and each time a parent renders the component as a child (but not during the HTTP prerender)
+- **`render`**: Triggered around each render and broadcast, including the initial render and each time a parent renders the component as a child with something changed for it (but not during the HTTP prerender)
 - **`dispatch`**: Triggered before each action call and `live-reactive` write the client sends, and nothing else; see [Authorizing Every Message](/guide/architecture#authorizing-every-message)
 
 ## Callback Methods
@@ -117,6 +117,14 @@ A child rendered inside a connected parent's template is rendered as part of the
 
 The child's `after_render` runs before the parent's broadcast is sent. An error in one of these callbacks
 replaces the parent with the error box.
+
+When the parent renders the child again, it renders it only if something changed for the child since its last
+render: one of its own reactive variables, a shared variable it reads, or an Array, Hash or record its parent passed
+it that changed in place. Otherwise the page keeps the child as it shows it, and none of these steps run. So a value
+a child derives in `before_render` from something LiveCable doesn't track, such as the time or a query, is derived
+again only when something it tracks changes: read the query with a
+[`reactive_query`](/guide/reactive-variables#query-backed-state), or set the value from an action or a `stream_from`
+callback.
 
 The first time a connected parent renders a child, whether on page load or when an action first shows it, the
 child hasn't connected yet. Its render callbacks run before its connect callbacks, and connection identifiers such
