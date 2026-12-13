@@ -63,6 +63,8 @@ class HomeController < ApplicationController
   def rejected; end
   def revocable; end
   def guest_list; end
+  def card_board; end
+  def card_stack; end
 
   def page_context_submitted
     render plain: 'submitted'

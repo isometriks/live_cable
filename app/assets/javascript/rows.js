@@ -4,9 +4,11 @@
  * A refresh whose only changes are row ops on keyed loops (see tree.js) can
  * be applied to the elements those rows rendered instead of rebuilding the
  * component's HTML and morphing all of it. Each row of a keyed loop renders
- * one element, keyed by its live-key or id, so the loop's rows are a run of
- * sibling elements: new rows are inserted into it, gone rows removed, moved
- * rows moved, and changed rows morphed one by one.
+ * one element, keyed by its live-key or id, or, in a loop whose body is only
+ * a live(...) call, by the live id of the child component whose root it is,
+ * so the loop's rows are a run of sibling elements: new rows are inserted
+ * into it, gone rows removed, moved rows moved, and changed rows morphed one
+ * by one.
  *
  * Anything this can't place exactly - an empty loop with nothing to insert
  * next to, rows the page no longer shows as the client holds them, a loop
@@ -14,7 +16,7 @@
  * false before it changes anything, and the caller morphs as usual.
  */
 
-import { renderNode } from "@isometriks/live_cable/tree"
+import { applyPart, renderNode } from "@isometriks/live_cable/tree"
 
 const INSERTS = new Set(['a', 'p', 'i'])
 
@@ -72,7 +74,37 @@ function isNode(value) {
 }
 
 /**
+ * The HTML of the rows applying the loops' ops builds: those inserted or
+ * updated.
+ *
+ * @param {Array<{before: Object, ops: Array}>} loops
+ * @param {Object.<string, string[]>} statics
+ * @returns {string[]}
+ */
+export function builtRows(loops, statics) {
+  const html = []
+
+  for (const { before, ops } of loops) {
+    const after = applyPart(before, { o: ops })
+    const rows = new Map(after.k.map((key, index) => [key, after.r[index]]))
+
+    for (const key of new Set(ops.filter(([code]) => INSERTS.has(code) || code === 'u').map(([, key]) => key))) {
+      if (rows.has(key)) {
+        html.push(renderNode({ t: before.t, r: [rows.get(key)] }, statics))
+      }
+    }
+  }
+
+  return html
+}
+
+/**
  * Apply each loop's row ops to the page.
+ *
+ * A row one loop removes and another inserts, such as a card moved to
+ * another column, keeps its element: it is moved into the other loop's rows,
+ * and morphed into its new row unless it is a child component with no render
+ * in this refresh.
  *
  * @param {Element} root - The component's element
  * @param {Array<{before: Object, after: Object, ops: Array}>} loops
@@ -80,13 +112,29 @@ function isNode(value) {
  * @param {Object} hooks
  * @param {function(string, string): Node} hooks.buildRow - Builds a row's element from its HTML, in the namespace of the rows it joins
  * @param {function(Element, Element): Element} hooks.morphRow - Morphs a row into a built one
+ * @param {function(string): boolean} [hooks.rendered] - Whether the refresh carries a render for the child component with this live id
  * @returns {boolean} Whether the rows were patched; false means nothing changed
  */
-export function patchRows(root, loops, statics, { buildRow, morphRow }) {
-  const plans = []
+export function patchRows(root, loops, statics, { buildRow, morphRow, rendered = () => true }) {
+  const located = []
 
   for (const loop of loops) {
-    const plan = planLoop(root, loop, statics, buildRow)
+    const template = statics[loop.before.t]
+    const byChild = template && rowsAreChildren(template)
+    const elements = template && locateRun(root, loop.before.k, byChild)
+
+    if (!elements) {
+      return false
+    }
+
+    located.push({ loop, template, byChild, elements, departing: new Map() })
+  }
+
+  const leaving = leavingRows(located)
+  const plans = []
+
+  for (const loop of located) {
+    const plan = planLoop(loop, statics, buildRow, leaving, rendered)
 
     if (!plan) {
       return false
@@ -95,19 +143,45 @@ export function patchRows(root, loops, statics, { buildRow, morphRow }) {
     plans.push(plan)
   }
 
-  plans.forEach(plan => applyPlan(plan, morphRow))
+  const runs = plans.map(({ elements, lead, trail }) => new Run(elements.values(), lead, trail))
+
+  // Every loop places its rows, a stand-in holding the place of each row
+  // another loop hands over, before any loop takes its rows out
+  plans.forEach((plan, index) => placeRows(plan, runs[index], morphRow))
+  plans.forEach((plan, index) => dropRows(plan, runs[index]))
+
+  for (const plan of plans) {
+    for (const [key, { element }] of plan.arriving) {
+      if (plan.built.has(key)) {
+        morphRow(element, plan.built.get(key))
+      }
+    }
+  }
 
   return true
 }
 
-function planLoop(root, { before, after, ops }, statics, buildRow) {
-  const elements = locateRun(root, before.k)
-  const template = statics[before.t]
+/**
+ * The rows the loops remove, by key, each with the map of its loop's rows
+ * that another loop takes.
+ */
+function leavingRows(located) {
+  const leaving = new Map()
 
-  if (!elements || !template) {
-    return null
+  for (const { loop, elements, departing } of located) {
+    const kept = new Set(loop.after.k)
+
+    for (const [key, element] of elements) {
+      if (!kept.has(key)) {
+        leaving.set(key, { element, departing, standIn: null, run: null })
+      }
+    }
   }
 
+  return leaving
+}
+
+function planLoop({ loop: { before, after, ops }, template, byChild, elements, departing }, statics, buildRow, leaving, rendered) {
   const rows = new Map(after.k.map((key, index) => [key, after.r[index]]))
   const changed = new Set()
   const placed = new Set()
@@ -125,25 +199,40 @@ function planLoop(root, { before, after, ops }, statics, buildRow) {
   }
 
   const namespace = elements.values().next().value.namespaceURI
-
   const built = new Map()
+  const arriving = new Map()
 
   for (const key of changed) {
     if (!rows.has(key)) {
       continue
     }
 
-    const element = buildRow(renderNode({ t: before.t, r: [rows.get(key)] }, statics).trim(), namespace)
+    const left = elements.has(key) ? null : leaving.get(key)
+    const moves = left && left.element.namespaceURI === namespace && rowKey(left.element, byChild) === key
+    let element = null
 
-    if (!(element instanceof Element) || element.namespaceURI !== namespace || rowKey(element) !== key) {
-      return null
+    if (!moves || !byChild || rendered(key)) {
+      element = buildRow(renderNode({ t: before.t, r: [rows.get(key)] }, statics).trim(), namespace)
+
+      if (!(element instanceof Element) || element.namespaceURI !== namespace || rowKey(element, byChild) !== key) {
+        return null
+      }
+
+      built.set(key, element)
     }
 
-    built.set(key, element)
+    // A morph into a row of another tag would replace the element
+    if (moves && (!element || element.nodeName === left.element.nodeName)) {
+      leaving.delete(key)
+      left.departing.set(key, left)
+      arriving.set(key, left)
+    }
   }
 
   return {
     elements,
+    arriving,
+    departing,
     built,
     placed,
     keys: after.k,
@@ -153,15 +242,23 @@ function planLoop(root, { before, after, ops }, statics, buildRow) {
 }
 
 /**
+ * Whether a loop's rows are child components: its body is only a live(...)
+ * call, so its statics are the whitespace around it.
+ */
+function rowsAreChildren(template) {
+  return template.length === 2 && template.every(text => text.trim() === '')
+}
+
+/**
  * The elements of a loop's rows, by key, when the page shows exactly those
  * rows in that order as one run of siblings inside the component.
  */
-function locateRun(root, keys) {
+function locateRun(root, keys, byChild) {
   if (keys.length === 0) {
     return null
   }
 
-  let element = findRow(root, keys[0])
+  let element = findRow(root, keys[0], byChild)
 
   if (!element || blocked(root, element.parentElement)) {
     return null
@@ -170,7 +267,7 @@ function locateRun(root, keys) {
   const elements = new Map()
 
   for (const key of keys) {
-    if (!element || rowKey(element) !== key) {
+    if (!element || rowKey(element, byChild) !== key) {
       return null
     }
 
@@ -186,9 +283,9 @@ function locateRun(root, keys) {
  * as a second loop's row or a field inside a row, has the key too, the run
  * can't be told apart, so there is none.
  */
-function findRow(root, key) {
-  const found = Array.from(root.querySelectorAll('[live-key], [id]')).filter(element =>
-    rowKey(element) === key && element.parentElement.closest('[data-live-id-value]') === root)
+function findRow(root, key, byChild) {
+  const found = Array.from(root.querySelectorAll(byChild ? '[data-live-id-value]' : '[live-key], [id]')).filter(element =>
+    rowKey(element, byChild) === key && element.parentElement.closest('[data-live-id-value]') === root)
 
   return found.length === 1 ? found[0] : null
 }
@@ -205,9 +302,17 @@ function blocked(root, element) {
 
 /**
  * The key a row element was rendered with: its first live-key or id
- * attribute, as the server reads it.
+ * attribute, as the server reads it, or the live id of the child component
+ * it is the root of.
  */
-function rowKey(element) {
+function rowKey(element, byChild) {
+  if (byChild) {
+    const id = element.getAttribute('data-live-id-value')
+    const component = element.getAttribute('data-live-component-value')
+
+    return id === null || component === null ? null : `${component}/${id}`
+  }
+
   const liveKey = element.getAttribute('live-key')
   const id = element.getAttribute('id')
 
@@ -218,8 +323,11 @@ function rowKey(element) {
   return Array.from(element.attributes).find(({ name }) => name === 'live-key' || name === 'id').value
 }
 
-function applyPlan({ elements, built, placed, keys, lead, trail }, morphRow) {
-  const run = new Run(elements.values(), lead, trail)
+/**
+ * Morph a loop's changed rows and put its rows in their new order, a
+ * stand-in in the place of each row another loop hands over.
+ */
+function placeRows({ elements, arriving, built, placed, keys }, run, morphRow) {
   const current = new Map(elements)
 
   for (const [key, element] of built) {
@@ -232,9 +340,15 @@ function applyPlan({ elements, built, placed, keys, lead, trail }, morphRow) {
         run.replace(existing, morphed)
         current.set(key, morphed)
       }
-    } else {
+    } else if (!arriving.has(key)) {
       current.set(key, element)
     }
+  }
+
+  for (const [key, handover] of arriving) {
+    handover.standIn = document.createElement('template')
+    handover.run = run
+    current.set(key, handover.standIn)
   }
 
   // Rows no op placed keep their order, so placing the others after the row
@@ -250,12 +364,24 @@ function applyPlan({ elements, built, placed, keys, lead, trail }, morphRow) {
 
     previous = element
   }
+}
 
+/**
+ * Take out the rows a loop no longer has, moving each row another loop
+ * takes into the place its stand-in holds.
+ */
+function dropRows({ elements, departing, keys }, run) {
   const kept = new Set(keys)
 
-  for (const key of elements.keys()) {
-    if (!kept.has(key)) {
-      run.remove(current.get(key))
+  for (const [key, element] of elements) {
+    const handover = departing.get(key)
+
+    if (handover) {
+      run.remove(element)
+      handover.run.replace(handover.standIn, element)
+      handover.standIn.replaceWith(element)
+    } else if (!kept.has(key)) {
+      run.remove(element)
     }
   }
 }

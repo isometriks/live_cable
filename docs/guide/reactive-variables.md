@@ -493,12 +493,12 @@ Passing a reactive value, an element of one, or a collection built from one to a
 
 ```erb
 <% todos.each do |todo| %>
-  <div live-key="<%= todo[:id] %>"><%= live('todo_card', id: todo[:id], todo:) %></div>
+  <%= live('todo_card', id: todo[:id], todo:) %>
 <% end %>
 ```
 
-The wrapping element's `live-key` keys the loop's rows, so adding a card sends
-only that card; see [Row Keys](/guide/partial-rendering#row-keys).
+Each card's live id keys the loop's rows, so adding a card sends only that
+card; see [Row Keys](/guide/partial-rendering#row-keys).
 
 When `TodoCard` runs `todo[:done] = true`, the list re-renders as well. The other direction works too: when the list runs `todos.first[:done] = true`, or another child changes an element the card shares, the list re-renders the part that renders the card, and the card re-renders with it. Each time the parent renders a `live(...)` call again, the child checks each Array or Hash it was given, and re-renders what reads one whose contents, or a record in them, changed since the parent last rendered the call. A change that doesn't re-render the call, such as one to a variable that part doesn't read, doesn't reach the child until it does. A collection built in the template stays the one the child was first given: changes to its elements show, but an element added to the source doesn't. A child's tracking is set when it's created. A child created while two reactive collections hold its element, as after `pinned << todos.find { ... }`, marks both; one created before then marks only the collection it came from. A collection of plain values, such as `todos.map { |todo| todo[:id] }`, is passed as is.
 

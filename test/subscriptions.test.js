@@ -1576,6 +1576,281 @@ describe('SubscriptionManager', () => {
       expect(tbody.querySelector('[id="3"]').textContent).toBe('plain')
       expect(element.querySelector('LiveCable')).toBeNull()
     })
+
+    describe('of a loop whose rows are only child components', () => {
+      const placeholder = (liveId) => `<LiveCable child-live-id="${liveId}"></LiveCable>`
+      const childStatics = { 0: ['\n    ', '\n  '] }
+      const cards = (...keys) => ({ t: 0, r: keys.map(key => [placeholder(`card/${key}`)]), k: keys.map(key => `card/${key}`) })
+      // The root's own id is not the row key: the child's live id is
+      const card = (key, text = `Card ${key}`) => ({
+        h: 'card',
+        p: [`<li id="row-${key}" live-id="${key}" live-component="card"><input name="note"><span>${text}</span></li>`],
+      })
+      const results = (...keys) => Object.fromEntries(keys.map(key => [`card/${key}`, card(key)]))
+      const cardOf = (list, key) => list.querySelector(`[data-live-id-value="${key}"]`)
+      const idsOf = (list) => Array.from(list.children, li => li.getAttribute('data-live-id-value'))
+      const mountCards = (...keys) => mount(cards(...keys), { statics: childStatics, children: results(...keys) })
+
+      it('inserts a new child, with its render, without touching the rest', () => {
+        const { handlers, list } = mountCards('1', '2')
+        list.setAttribute('data-touched', '')
+        const first = cardOf(list, '1')
+
+        send(handlers, [['p', 'card/3', [placeholder('card/3')]], ['i', 'card/4', [placeholder('card/4')], 'card/1']], { c: results('3', '4') })
+
+        expect(idsOf(list)).toEqual(['3', '1', '4', '2'])
+        expect(cardOf(list, '1')).toBe(first)
+        expect(cardOf(list, '3').textContent).toBe('Card 3')
+        expect(subscriptionManager.getComponentState('card/4').hasRender).toBe(true)
+        expect(list.hasAttribute('data-touched')).toBe(true)
+        expect(list.querySelector('LiveCable')).toBeNull()
+      })
+
+      it('moves and removes children, keeping what was typed into them', () => {
+        const { handlers, list } = mountCards('1', '2', '3')
+        list.setAttribute('data-touched', '')
+        const moved = cardOf(list, '1')
+        moved.querySelector('input').value = 'typed'
+
+        send(handlers, [['d', 'card/2'], ['m', 'card/1', 'card/3']])
+
+        expect(idsOf(list)).toEqual(['3', '1'])
+        expect(cardOf(list, '1')).toBe(moved)
+        expect(moved.querySelector('input').value).toBe('typed')
+        expect(list.hasAttribute('data-touched')).toBe(true)
+      })
+
+      it('does so for a reply too', () => {
+        const { handlers, list } = mountCards('1')
+        list.setAttribute('data-touched', '')
+
+        handlers.received({ _refresh: { h: 'rows', p: [null, { o: [['a', 'card/2', [placeholder('card/2')]]] }, null], c: results('2') }, _reply: true })
+
+        expect(idsOf(list)).toEqual(['1', '2'])
+        expect(list.hasAttribute('data-touched')).toBe(true)
+      })
+
+      it('rebuilds and morphs, with every child render, when one is for a child no new row places', () => {
+        const { handlers, list } = mountCards('1', '2')
+        list.setAttribute('data-touched', '')
+
+        send(handlers, [['a', 'card/3', [placeholder('card/3')]]], { c: { ...results('3'), 'card/1': card('1', 'Renamed') } })
+
+        expect(idsOf(list)).toEqual(['1', '2', '3'])
+        expect(cardOf(list, '1').textContent).toBe('Renamed')
+        expect(cardOf(list, '3').textContent).toBe('Card 3')
+        expect(list.hasAttribute('data-touched')).toBe(false)
+      })
+
+      it('places the children nested in a new child', () => {
+        const { handlers, list } = mountCards('1')
+        list.setAttribute('data-touched', '')
+        const holder = { h: 'card', p: [`<li live-id="2" live-component="card">${placeholder('badge/2')}</li>`] }
+        const badge = { h: 'badge', p: ['<b live-id="2" live-component="badge">badge</b>'] }
+
+        send(handlers, [['a', 'card/2', [placeholder('card/2')]]], { c: { 'card/2': holder, 'badge/2': badge } })
+
+        expect(idsOf(list)).toEqual(['1', '2'])
+        expect(cardOf(list, '2').querySelector('[data-live-component-value="badge"]').textContent).toBe('badge')
+        expect(list.hasAttribute('data-touched')).toBe(true)
+      })
+
+      it('leaves the page as a rebuild would, whitespace and all, for any ops', () => {
+        const random = generator(20261213)
+        let next = 100
+        const fresh = () => next++
+        const asCards = (keys) => cards(...keys.map(key => key.replace('card/', '')))
+
+        for (let run = 0; run < 100; run++) {
+          const start = Array.from({ length: 1 + random(6) }, () => String(fresh()))
+          const { element, handlers, list } = mountCards(...start)
+          list.setAttribute('data-touched', '')
+          let node = cards(...start)
+
+          for (let frame = 0; frame < 4 && node.k.length > 0; frame++) {
+            // Updates have no meaning for a row that only places a child
+            const ops = randomOps(node.k, random, () => `card/${fresh()}`)
+              .filter(([code]) => code !== 'u')
+              .map(([code, key, ...args]) => ['a', 'p', 'i'].includes(code) ? [code, key, [placeholder(key)], ...args.slice(1)] : [code, key, ...args])
+            const added = ops.filter(([code]) => ['a', 'p', 'i'].includes(code)).map(([, key]) => key.replace('card/', ''))
+            node = applyPart(node, { o: ops })
+            send(handlers, ops, { c: results(...added) })
+
+            expect(list.hasAttribute('data-touched'), JSON.stringify(ops)).toBe(true)
+            list.removeAttribute('data-touched')
+            expect(element.innerHTML, JSON.stringify(ops)).toBe(rendered(asCards(node.k), { statics: childStatics, children: results(...node.k.map(key => key.replace('card/', ''))) }))
+            list.setAttribute('data-touched', '')
+          }
+
+          element.remove()
+        }
+      })
+    })
+
+    describe('of a row moved from one loop to another', () => {
+      const placeholder = (liveId) => `<LiveCable child-live-id="${liveId}"></LiveCable>`
+      const childStatics = { 0: ['\n    ', '\n  '] }
+      const cards = (...keys) => ({ t: 0, r: keys.map(key => [placeholder(`card/${key}`)]), k: keys.map(key => `card/${key}`) })
+      const card = (key, text = `Card ${key}`) => ({
+        h: 'card',
+        p: [`<li live-id="${key}" live-component="card"><input name="note"><span>${text}</span></li>`],
+      })
+      const results = (...keys) => Object.fromEntries(keys.map(key => [`card/${key}`, card(key)]))
+
+      // A kanban board: two columns, each a keyed loop
+      function mountBoard(todo, done, { statics = childStatics, loop = cards, children = results(...todo, ...done) } = {}) {
+        const id = `board-${++sequence}`
+        const element = document.createElement('div')
+        element.setAttribute('data-live-id-value', id)
+        element.setAttribute('data-live-component-value', 'board')
+        document.body.appendChild(element)
+        subscriptionManager.subscribe(id, 'board', '', buildController(element))
+        const handlers = createdSubscriptions.at(-1).handlers
+        const board = (todoNode, doneNode) =>
+          [`<div live-id="${id}" live-component="board"><ul class="todo">\n  `, todoNode, '</ul><ul class="done">\n  ', doneNode, '</ul></div>']
+
+        handlers.received({ _refresh: { h: 'board', p: board(loop(...todo), loop(...done)), s: statics, c: children } })
+
+        const columns = Array.from(element.querySelectorAll('ul'))
+        columns.forEach(column => column.setAttribute('data-touched', ''))
+        const send = (todoOps, doneOps, extra = {}) => handlers.received({
+          _refresh: { h: 'board', p: [null, todoOps && { o: todoOps }, null, doneOps && { o: doneOps }, null], ...extra },
+          _reply: false,
+        })
+        const untouched = () => columns.every(column => column.hasAttribute('data-touched'))
+
+        return { element, send, untouched, todo: columns[0], done: columns[1] }
+      }
+
+      // What the page shows when the columns arrive whole
+      function rendered(todo, done) {
+        const { element } = mountBoard(todo, done)
+        element.remove()
+        return element.innerHTML
+      }
+
+      const ids = (column) => Array.from(column.children, li => li.getAttribute('data-live-id-value') ?? li.getAttribute('live-key'))
+
+      it('moves a child component, keeping its element and what was typed into it', () => {
+        const board = mountBoard(['1', '2'], ['3'])
+        const moving = board.todo.querySelector('[data-live-id-value="2"]')
+        moving.querySelector('input').value = 'typed'
+        moving.setAttribute('data-expanded', '')
+
+        // The card changed nothing, so the server sends no render for it
+        board.send([['d', 'card/2']], [['a', 'card/2', [placeholder('card/2')]]])
+
+        expect([ids(board.todo), ids(board.done)]).toEqual([['1'], ['3', '2']])
+        expect(board.done.querySelector('[data-live-id-value="2"]')).toBe(moving)
+        expect(moving.querySelector('input').value).toBe('typed')
+        expect(board.untouched()).toBe(true)
+        expect(board.element.querySelectorAll('[data-live-id-value="2"]')).toHaveLength(1)
+        // Moved, not morphed into the render the client holds for it
+        expect(moving.hasAttribute('data-expanded')).toBe(true)
+      })
+
+      it('morphs a moved child into the render that came with it', () => {
+        const board = mountBoard(['1', '2'], ['3'])
+        const moving = board.todo.querySelector('[data-live-id-value="2"]')
+        moving.querySelector('input').value = 'typed'
+
+        board.send([['d', 'card/2']], [['p', 'card/2', [placeholder('card/2')]]], { c: { 'card/2': card('2', 'Done') } })
+
+        expect([ids(board.todo), ids(board.done)]).toEqual([['1'], ['2', '3']])
+        expect(board.done.firstElementChild).toBe(moving)
+        expect(moving.querySelector('span').textContent).toBe('Done')
+        expect(moving.querySelector('input').value).toBe('typed')
+        expect(board.untouched()).toBe(true)
+      })
+
+      it('swaps children between the loops, leaving the page as a rebuild would', () => {
+        const board = mountBoard(['1', '2', '3'], ['4', '5'])
+        const [two, five] = ['2', '5'].map(key => board.element.querySelector(`[data-live-id-value="${key}"]`))
+
+        board.send([['d', 'card/2'], ['i', 'card/5', [placeholder('card/5')], 'card/1']],
+          [['d', 'card/5'], ['p', 'card/2', [placeholder('card/2')]]])
+
+        expect(board.element.innerHTML).toBe(rendered(['1', '5', '3'], ['2', '4']))
+        expect(board.element.querySelector('[data-live-id-value="2"]')).toBe(two)
+        expect(board.element.querySelector('[data-live-id-value="5"]')).toBe(five)
+        expect(board.untouched()).toBe(true)
+      })
+
+      it('leaves the page as a rebuild would, whitespace and all, for any moves between the loops', () => {
+        const random = generator(20261214)
+        let next = 100
+        const fresh = () => next++
+        const asPlaceholders = (ops) => ops.filter(([code]) => code !== 'u')
+          .map(([code, key, ...args]) => ['a', 'p', 'i'].includes(code) ? [code, `card/${key}`, [placeholder(`card/${key}`)], ...args.slice(1).map(after => `card/${after}`)] : [code, `card/${key}`, ...args.map(other => other === null ? null : `card/${other}`)])
+        const bare = (keys) => keys.map(key => key.replace('card/', ''))
+
+        for (let run = 0; run < 100; run++) {
+          const start = Array.from({ length: 2 + random(6) }, () => String(fresh()))
+          const split = 1 + random(start.length - 1)
+          const board = mountBoard(start.slice(0, split), start.slice(split))
+          let columns = [cards(...start.slice(0, split)), cards(...start.slice(split))]
+
+          for (let frame = 0; frame < 4 && columns.every(column => column.k.length > 0); frame++) {
+            // The server's ops for each column: its own, then a card or two from the other
+            const ops = columns.map(column => asPlaceholders(randomOps(bare(column.k), random, fresh)
+              .filter(([code]) => code !== 's')))
+            const added = ops.flat().filter(([code]) => ['a', 'p', 'i'].includes(code)).map(([, key]) => key)
+            const after = columns.map((column, index) => applyPart(column, { o: ops[index] }))
+
+            for (let move = random(3); move > 0; move--) {
+              const from = random(2)
+              const to = 1 - from
+              const movable = after[from].k.filter(key => !added.includes(key))
+
+              if (movable.length === 0) {
+                continue
+              }
+
+              const key = movable[random(movable.length)]
+              const op = after[to].k.length === 0 || random(3) === 0
+                ? ['a', key, [placeholder(key)]]
+                : ['i', key, [placeholder(key)], after[to].k[random(after[to].k.length)]]
+              ops[from].push(['d', key])
+              ops[to].push(op)
+              after[from] = applyPart(after[from], { o: [['d', key]] })
+              after[to] = applyPart(after[to], { o: [op] })
+            }
+
+            if (ops.flat().length === 0) {
+              continue
+            }
+
+            columns = after
+            const label = JSON.stringify(ops)
+            const cardOf = (key) => board.element.querySelector(`[data-live-id-value="${key}"]`)
+            const kept = bare(columns.flatMap(column => column.k)).filter(cardOf).map(key => [key, cardOf(key)])
+            board.send(ops[0].length > 0 ? ops[0] : null, ops[1].length > 0 ? ops[1] : null, { c: results(...bare(added)) })
+
+            expect(board.untouched(), label).toBe(true)
+            expect(kept.filter(([key, element]) => cardOf(key) !== element).map(([key]) => key), label).toEqual([])
+            expect(board.element.innerHTML, label).toBe(rendered(bare(columns[0].k), bare(columns[1].k)))
+          }
+
+          board.element.remove()
+        }
+      })
+
+      it('moves a keyed row, morphing it into its new markup', () => {
+        const statics = { 0: ['\n    <li live-key="', '"><input name="note"><span>', '</span></li>\n  '] }
+        const loop = (...keys) => ({ t: 0, r: keys.map(key => [key, `Row ${key}`]), k: keys })
+        const board = mountBoard(['1', '2'], ['3'], { statics, loop, children: undefined })
+        const moving = board.todo.querySelector('[live-key="2"]')
+        moving.querySelector('input').value = 'typed'
+
+        board.send([['d', '2']], [['a', '2', ['2', 'Row 2 done']]])
+
+        expect([ids(board.todo), ids(board.done)]).toEqual([['1'], ['3', '2']])
+        expect(board.done.lastElementChild).toBe(moving)
+        expect(moving.querySelector('span').textContent).toBe('Row 2 done')
+        expect(moving.querySelector('input').value).toBe('typed')
+        expect(board.untouched()).toBe(true)
+      })
+    })
   })
 
   describe('nested components', () => {

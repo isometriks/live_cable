@@ -371,6 +371,40 @@ RSpec.describe 'Structured control blocks' do
       expect(nodes(templates['a key that cycles'], todos:).first).not_to have_key('k')
     end
 
+    describe 'a body that is only a live(...) call' do
+      def keys(call, todos, variable: 'todo')
+        source = "<ul><% todos.each do |#{variable}| %>\n  <%= #{call} %>\n<% end %></ul>\n"
+        nodes(source, todos:, live: '<li>card</li>', n: 1, kind: 'todo_card').first['k']
+      end
+
+      let(:todos) { [todo.new(1, 'Milk', false), todo.new(2, 'Eggs', true)] }
+
+      it 'keys rows by the live id of the child each renders' do
+        expect(keys("live('todo_card', id: todo.id, todo:)", todos)).to eq(%w[todo_card/1 todo_card/2])
+        expect(keys(%(live "todo_card", id: "todo-\#{todo.id}"), todos)).to eq(%w[todo_card/todo-1 todo_card/todo-2])
+        expect(keys("live('todo_card', id:)", [1, 2], variable: 'id')).to eq(%w[todo_card/1 todo_card/2])
+      end
+
+      it 'keys rows by the dom_id of a record passed as the id, as live does' do
+        todo_class = Class.new(Struct.new(:id)) do
+          extend ActiveModel::Naming
+
+          def self.name = 'Todo'
+          def to_key = [id]
+        end
+
+        expect(keys("live('todo_card', id: todo)", [todo_class.new(7)])).to eq(%w[todo_card/todo_7])
+      end
+
+      it 'leaves rows unkeyed when the name or id reads anything but the loop variables' do
+        expect(keys("live('todo_card', id: \"\#{todo.id}-\#{n}\")", todos)).to be_nil
+        expect(keys('live(kind, id: todo.id)', todos)).to be_nil
+        expect(keys("live('todo_card', id: todo.id.tap { n })", todos)).to be_nil
+        expect(keys("live('todo_card', **todo.to_h)", todos)).to be_nil
+        expect(keys("[live('todo_card', id: todo.id)].join", todos)).to be_nil
+      end
+    end
+
     it 'drops the keys when they repeat' do
       todos = [todo.new(1, 'Milk', false), todo.new(1, 'Eggs', true)]
       node = nodes(templates['a keyed loop with attributes'], todos:).first
