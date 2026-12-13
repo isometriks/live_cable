@@ -1,0 +1,4 @@
+<%# locals: (item:) -%>
+<li id="item-<%= item %>">
+  <%= raise "item boom #{item}" if mode == item %>
+</li>

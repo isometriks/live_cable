@@ -44,6 +44,10 @@ Upgrade the gem and the npm package together.
 - The `cache` keys of a `.live.erb` template that renders partials change
   once, because its digest now covers those partials, so its stored fragments
   are rendered again after the upgrade.
+- An error raised in a `.live.erb` template now has the template's or live
+  partial's file and line as its top frames, where it had LiveCable's
+  `partial.rb`, so an error tracker that groups errors by their frames may
+  file existing template errors as new ones.
 - In `LiveCable::Testing`, a child that a parent rendered inline is no longer
   rendered on its own until it subscribes. A spec that expected such a child
   to render, or that connected one by hand with
@@ -141,6 +145,18 @@ Upgrade the gem and the npm package together.
   fragment. `.live.erb` templates now use the tracker Rails uses for ERB, so
   the digest follows their renders with a literal path, and the renders in
   those partials (gem).
+- **An error raised in a `.live.erb` template pointed at LiveCable's
+  `partial.rb`, not at the template or live partial line that raised it.**
+  Each part of a template is compiled into a method whose lines don't follow
+  the template's: a control block adds bookkeeping, and a live partial's code
+  sits inside the template that renders it. So backtraces, the error box,
+  `Rails.error` reports and Rails' error page for a page load named a line of
+  generated code, which Rails' backtrace cleaner then hid as a gem's. The
+  compiler now records the file and line of each tag's Ruby, and an error
+  leaving a template's render has those frames replaced with real backtrace
+  locations at the template's or partial's line, the line that renders a
+  partial below it. A Ruby syntax error in a component template names its file
+  and line too (gem).
 - **When a loading state ended, a `live-disable-with` element went back to the
   label and disabled state it had when the message went out, over anything the
   server had rendered into it meanwhile.** A render that reached a pending
