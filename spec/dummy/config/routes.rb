@@ -56,6 +56,7 @@ Dummy::Application.routes.draw do
   get '/guest_list', to: 'home#guest_list'
   get '/card_board', to: 'home#card_board'
   get '/card_stack', to: 'home#card_stack'
+  get '/row_mover', to: 'home#row_mover'
 
   get '/turbo/frame', to: 'turbo#frame'
   get '/turbo/stream', to: 'turbo#stream'

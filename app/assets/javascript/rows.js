@@ -377,9 +377,10 @@ function dropRows({ elements, departing, keys }, run) {
     const handover = departing.get(key)
 
     if (handover) {
-      run.remove(element)
+      run.release(element)
       handover.run.replace(handover.standIn, element)
-      handover.standIn.replaceWith(element)
+      moveBefore(handover.standIn.parentNode, element, handover.standIn)
+      handover.standIn.remove()
     } else if (!kept.has(key)) {
       run.remove(element)
     }
@@ -418,23 +419,36 @@ class Run {
   }
 
   /**
-   * Put a row right after `previous`, or first when it is null.
+   * Put a row right after `previous`, or first when it is null. A row
+   * already in the run is moved rather than taken out and put back, where
+   * the browser can, so an iframe in it stays loaded and focus, a text
+   * selection and running transitions in it are kept.
    */
   place(element, previous) {
-    if (this.#members.has(element)) {
+    const moving = this.#members.has(element)
+
+    if (moving) {
       if (previous ? this.#nextMember(previous) === element : this.#head === element) {
         return
       }
 
-      this.remove(element)
+      this.#unlink(element)
     }
 
-    const separator = this.#trail + this.#lead
+    const separator = this.#text(this.#trail + this.#lead)
+    const put = moving ? moveBefore : (parent, node, child) => parent.insertBefore(node, child)
 
     if (previous) {
-      previous.after(...this.#withText(separator, element))
+      put(previous.parentNode, element, previous.nextSibling)
+      if (separator) {
+        previous.parentNode.insertBefore(separator, element)
+      }
     } else {
-      this.#head.before(...this.#withText(element, separator))
+      const head = this.#head
+      put(head.parentNode, element, head)
+      if (separator) {
+        head.parentNode.insertBefore(separator, head)
+      }
       this.#head = element
     }
 
@@ -442,6 +456,23 @@ class Run {
   }
 
   remove(element) {
+    this.#unlink(element)
+    element.remove()
+  }
+
+  /**
+   * Take a row out of the run, leaving it on the page for another run to
+   * move into its own.
+   */
+  release(element) {
+    this.#unlink(element)
+  }
+
+  /**
+   * Take a row out of the run, and the whitespace that separates it, but
+   * not off the page.
+   */
+  #unlink(element) {
     const separator = this.#trail + this.#lead
     const next = this.#nextMember(element)
 
@@ -459,7 +490,6 @@ class Run {
     }
 
     this.#members.delete(element)
-    element.remove()
   }
 
   #nextMember(element) {
@@ -468,9 +498,26 @@ class Run {
     return next && this.#members.has(next) ? next : null
   }
 
-  #withText(...nodes) {
-    return nodes.filter(node => node !== '').map(node => typeof node === 'string' ? document.createTextNode(node) : node)
+  #text(text) {
+    return text === '' ? null : document.createTextNode(text)
   }
+}
+
+/**
+ * Move a node before `child` with moveBefore when the browser has it and
+ * allows the move (both ends on the page, in one document).
+ */
+function moveBefore(parent, node, child) {
+  if (typeof parent.moveBefore === 'function') {
+    try {
+      parent.moveBefore(node, child)
+      return
+    } catch {
+      // Falls back to a plain insert, which reloads iframes and drops focus
+    }
+  }
+
+  parent.insertBefore(node, child)
 }
 
 function trimEnd(node, text) {

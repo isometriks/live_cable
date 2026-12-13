@@ -1,0 +1,11 @@
+<div>
+  <ul data-testid="movers">
+    <% rows.each do |row| %>
+      <li live-key="<%= row %>" data-testid="mover-<%= row %>">
+        <input name="title-<%= row %>" value="Row <%= row %> title" data-testid="mover-input-<%= row %>">
+        <iframe srcdoc="<p>Frame <%= row %></p>" data-testid="mover-frame-<%= row %>"></iframe>
+      </li>
+    <% end %>
+  </ul>
+  <button live-action="rotate" data-testid="mover-rotate">Rotate</button>
+</div>

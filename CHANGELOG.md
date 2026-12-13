@@ -83,6 +83,32 @@ Upgrade the gem and the npm package together.
   [When a Parent Renders a Child](https://livecable.io/guide/lifecycle-callbacks#when-a-parent-renders-a-child)
   (gem).
 
+- **Adding, removing or reordering children in a loop whose body is only a
+  `live(...)` call sent every row after the change and rebuilt the whole
+  list.** The loop had no element to key its rows by, so they were matched
+  by position, and the docs asked for a wrapping element with a `live-key`.
+  The compiler now keys such a loop by the child's live id, the name and
+  `id:` passed to `live`, under the same rule as `id` and `live-key`: they
+  may only read the loop's own variables. An insertion now sends one row op
+  and the new child's render, and the client inserts, moves and removes the
+  children's root elements in place, finding each by its component and id,
+  so the other children, what was typed into them and their subscriptions
+  are left alone. A render that also carries a render of a child already on
+  the page still rebuilds and morphs the component. The wrapped form keeps
+  working. See
+  [Row Keys](https://livecable.io/guide/partial-rendering#row-keys).
+- **A row the client moved in place reloaded its iframe, and took focus off
+  the field the user was in.** (npm) Moving a row on the fast path took its
+  element out and put it back, which reloads iframes, restarts CSS
+  transitions and blurs a focused field; the client then focused the field
+  again, firing `blur` and `focus` and losing the selection's direction. It
+  now moves the row with `Element.prototype.moveBefore()` where the browser
+  has it (Chrome and Edge since 133), which keeps all of that as it was, and
+  falls back to the old way, focus restore included, where it doesn't or
+  when the move throws. A rebuild and morph of the whole component still
+  moves elements the old way. See
+  [Patching Rows in Place](https://livecable.io/guide/partial-rendering#patching-rows-in-place).
+
 ### Added
 
 - **Live partials: a component template can be split into
@@ -105,23 +131,6 @@ Upgrade the gem and the npm package together.
   a child a component rendered inline, as its controller does in the browser.
   `live_mount` now connects and first renders under the connection lock, as
   production does, and `unmount` disconnects under it (gem).
-
-### Changed
-
-- **Adding, removing or reordering children in a loop whose body is only a
-  `live(...)` call sent every row after the change and rebuilt the whole
-  list.** The loop had no element to key its rows by, so they were matched
-  by position, and the docs asked for a wrapping element with a `live-key`.
-  The compiler now keys such a loop by the child's live id, the name and
-  `id:` passed to `live`, under the same rule as `id` and `live-key`: they
-  may only read the loop's own variables. An insertion now sends one row op
-  and the new child's render, and the client inserts, moves and removes the
-  children's root elements in place, finding each by its component and id,
-  so the other children, what was typed into them and their subscriptions
-  are left alone. A render that also carries a render of a child already on
-  the page still rebuilds and morphs the component. The wrapped form keeps
-  working. See
-  [Row Keys](https://livecable.io/guide/partial-rendering#row-keys).
 
 ### Fixed
 

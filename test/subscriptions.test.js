@@ -1577,6 +1577,74 @@ describe('SubscriptionManager', () => {
       expect(element.querySelector('LiveCable')).toBeNull()
     })
 
+    describe('where the browser can move an element with moveBefore', () => {
+      afterEach(() => {
+        delete Element.prototype.moveBefore
+      })
+
+      it('moves a row with it, which keeps what the row holds as it was', () => {
+        const moved = []
+        Element.prototype.moveBefore = function (node, child) {
+          moved.push(node)
+          this.insertBefore(node, child)
+        }
+        const { element, handlers, list } = mount(loop('1', '2', '3'))
+        const row = list.querySelector('[live-key="1"]')
+
+        send(handlers, [['m', '1', '3'], ['a', '4', ['4', 'Row 4']]])
+
+        expect(moved).toEqual([row])
+        expect(element.innerHTML).toBe(rendered(loop('2', '3', '1', '4')))
+      })
+
+      it('moves with insertBefore when moveBefore throws, putting focus and the selection back', () => {
+        Element.prototype.moveBefore = function () {
+          throw new DOMException('Not in the same document', 'HierarchyRequestError')
+        }
+        const inputs = { 0: ['<li live-key="', '"><input name="title" value="', '"></li>'] }
+        const node = { t: 0, r: ['1', '2', '3'].map(key => [key, `Row ${key}`]), k: ['1', '2', '3'] }
+        const { handlers, list } = mount(node, { statics: inputs })
+        const input = list.querySelector('[live-key="1"] input')
+        input.focus()
+        input.setSelectionRange(1, 3)
+
+        send(handlers, [['m', '1', null], ['m', '3', null]])
+
+        expect(keysOf(list)).toEqual(['3', '1', '2'])
+        expect(document.activeElement).toBe(input)
+        expect([input.selectionStart, input.selectionEnd]).toEqual([1, 3])
+      })
+
+      it('leaves the page as a rebuild would, whitespace and all, for any ops', () => {
+        Element.prototype.moveBefore = function (node, child) {
+          this.insertBefore(node, child)
+        }
+        const random = generator(20261214)
+        let next = 100
+        const fresh = () => next++
+
+        for (let run = 0; run < 100; run++) {
+          const start = Array.from({ length: 1 + random(6) }, () => String(fresh()))
+          const { element, handlers, list } = mount(loop(...start))
+          list.setAttribute('data-touched', '')
+          let node = loop(...start)
+
+          for (let frame = 0; frame < 4 && node.k.length > 0; frame++) {
+            const ops = randomOps(node.k, random, fresh)
+            node = applyPart(node, { o: ops })
+            send(handlers, ops)
+
+            expect(list.hasAttribute('data-touched'), JSON.stringify(ops)).toBe(true)
+            list.removeAttribute('data-touched')
+            expect(element.innerHTML, JSON.stringify(ops)).toBe(rendered(node))
+            list.setAttribute('data-touched', '')
+          }
+
+          element.remove()
+        }
+      })
+    })
+
     describe('of a loop whose rows are only child components', () => {
       const placeholder = (liveId) => `<LiveCable child-live-id="${liveId}"></LiveCable>`
       const childStatics = { 0: ['\n    ', '\n  '] }
