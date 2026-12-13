@@ -65,6 +65,7 @@ class HomeController < ApplicationController
   def guest_list; end
   def card_board; end
   def card_stack; end
+  def row_mover; end
 
   def page_context_submitted
     render plain: 'submitted'
