@@ -356,6 +356,39 @@ Adding a todo sends one row op and the new card's render, and the client inserts
 <% end %>
 ```
 
+#### Rows That `fields_for` Builds
+
+`fields_for`, and nested attributes in `form_with`, loop in Ruby, and the names and ids they give fields carry the row's position: the second line's note is `order_lines_attributes_1_note`, and becomes `_0_` when the first line is removed. Those ids don't tell rows apart, so key each row by its record:
+
+```erb
+<%= form_with model: order do |f| %>
+  <%= f.fields_for :lines do |line_form| %>
+    <div id="<%= dom_id(line_form.object) %>">
+      <%= line_form.text_field :note %>
+    </div>
+  <% end %>
+<% end %>
+```
+
+Or loop over the records in the template, inside a plain `<form live-form>`, so the loop is a [keyed loop](#row-keys) the compiler sees. `index:` puts the record's id in each field's name and id instead of its position, and nested attributes accept any index:
+
+```erb
+<form live-form="save">
+  <% order.lines.each do |line| %>
+    <div id="<%= dom_id(line) %>">
+      <%= fields_for 'order[lines_attributes]', line, index: line.id do |line_form| %>
+        <%= line_form.hidden_field :id %>
+        <%= line_form.text_field :note %>
+      <% end %>
+    </div>
+  <% end %>
+</form>
+```
+
+`collection_check_boxes` and `collection_radio_buttons` give each field an id that carries its value (`order_tag_ids_3`), so those fields are told apart without a wrapper.
+
+Without a key, the rows are matched by position: after a row is removed, what the user typed in it can end up in the row that takes its place. Every render of the component then morphs the list, so its checkboxes, radios and selects take the server's markup (see [`live-form`](/guide/actions-events#the-live-form-attribute)), and inside `form_with`, which [stays HTML](#what-stays-html), any change to the form resends all of it.
+
 ### What Stays HTML
 
 Some blocks are rendered to HTML instead, as they always were:
