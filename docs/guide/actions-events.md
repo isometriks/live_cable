@@ -228,6 +228,8 @@ Use `live-form` to serialize and submit entire forms.
 
 The reply to a `live-form` submission gives that form's fields, hidden ones included, and fields tied to it with `form=`, the values the server rendered. Any other render, including the reply to a button or another field in the same form, leaves a field the user typed into (any `<input>` other than a checkbox, radio, file, hidden or button, and a `<textarea>`) as typed unless the server's value for it changed. A checkbox, radio or select takes the server's value, except in a render that only [patched rows in place](/guide/partial-rendering#patching-rows-in-place) and doesn't answer the component's own message, which leaves the fields outside those rows as the user set them. Render each field's current value, as the fields above do: otherwise the select goes back to its first option and the input to blank, while the page shows the new value elsewhere.
 
+A form with a row per record, such as one built by `fields_for` or nested attributes, needs a key on each row's element, or rows are matched by position and what the user typed can move to another row when one is removed. See [Rows That `fields_for` Builds](/guide/partial-rendering#rows-that-fields-for-builds).
+
 The action method receives all form fields as parameters:
 
 ```ruby
