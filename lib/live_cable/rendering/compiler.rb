@@ -38,7 +38,17 @@ module LiveCable
 
       # A block around the point being compiled that a stream can't sit in:
       # a loop, a stream's row, or a construct rendered to one HTML string.
-      Enclosing = Struct.new(:kind, :label, :location)
+      # A loop without row keys carries its UnkeyedLoop while warnings are on.
+      Enclosing = Struct.new(:kind, :label, :location, :unkeyed)
+
+      LITERAL_COLLECTIONS = [Prism::ArrayNode, Prism::HashNode, Prism::RangeNode, Prism::AssocNode].freeze
+      LITERAL_NODES = [
+        Prism::StringNode, Prism::SymbolNode, Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode,
+        Prism::NilNode
+      ].freeze
+
+      # An input of these types holds nothing the user set
+      STATELESS_INPUT_TYPES = %w[hidden submit button reset image].freeze
 
       # Where the browser's parser would move rows out of their container
       STREAM_CONTAINER_TAGS = {
@@ -82,6 +92,7 @@ module LiveCable
         site = live_partials&.site_for(node)
         site ? inline_partial(node, site) : super
         locate(node, start)
+        note_field if !site && output_tag?(node) && UnkeyedLoop.field_helper?(node.content.value)
       end
 
       # Sentinel tokens carry a "\n" value so herb's whitespace helpers
@@ -133,6 +144,7 @@ module LiveCable
       # @return [void]
       def visit_html_element_node(node)
         check_stream_container(node)
+        note_field if field_element?(node)
         super
       end
 
@@ -427,12 +439,12 @@ module LiveCable
           @last_trim_consumed_newline = false
         end
 
-        opening, closing = partial_structure(site)
+        opening, closing, unkeyed = partial_structure(node, site)
 
         nested = self.class.new(engine, { escape: }, structured:, live_partials: live_partials.nested(site.file),
           marks:, file: site.file.template.identifier)
         nested_enclosing = enclosing
-        nested_enclosing += [Enclosing.new(:loop, 'render collection:', location(node))] if site.collection?
+        nested_enclosing += [Enclosing.new(:loop, 'render collection:', location(node), unkeyed)] if site.collection?
         nested.enter(self, nested_enclosing)
         nested.scope_count = scope_count
         site.file.ast.accept(nested)
@@ -448,15 +460,18 @@ module LiveCable
         @trim_next_whitespace = true if right_trim?(node)
       end
 
+      # @param node [Herb::AST::ERBContentNode] The <%= render %> tag
       # @param site [LiveCable::Rendering::LivePartials::Site]
-      # @return [Array(Structure, Structure), nil] The tags for the partial's
-      #   opening and closing code, or nil when not structuring
-      def partial_structure(site)
+      # @return [Array(Structure, Structure, UnkeyedLoop), nil] The tags for the partial's
+      #   opening and closing code, and a collection's UnkeyedLoop, or nil when not structuring
+      def partial_structure(node, site)
         return unless structuring?
 
         if site.collection?
-          key = key_code_for(partial_body(site.file), [site.as])
-          [Structure.new([[:loop_open, next_scope_id, key]]), Structure.new([[:loop_close]])]
+          body = partial_body(site.file)
+          key = key_code_for(body, [site.as])
+          unkeyed = unkeyed_loop(node, body, key, [site.as])
+          [Structure.new([[:loop_open, next_scope_id, key, unkeyed]]), Structure.new([[:loop_close]]), unkeyed]
         else
           [Structure.new([[:partial_open, next_scope_id, site.file.virtual_path]]), Structure.new([[:partial_close]])]
         end
@@ -560,9 +575,10 @@ module LiveCable
         false
       end
 
-      # @param _block_tokens [Array<Array>]
+      # @param block_tokens [Array<Array>]
       # @return [void]
-      def generate_tree(_block_tokens)
+      def generate_tree(block_tokens)
+        warn_about_fields(block_tokens)
         code, statics, streams = built_tree
         engine.send(:add_tree, code, statics, streams)
         engine.send(:finish_method, :tree)
@@ -692,9 +708,12 @@ module LiveCable
       # @return [void]
       def visit_loop(node)
         body = node.respond_to?(:body) ? node.body : node.statements
-        self.next_tag = Structure.new([[:loop_open, next_scope_id, key_code_for(body, loop_variables(node))]])
+        variables = loop_variables(node)
+        key = key_code_for(body, variables)
+        unkeyed = unkeyed_loop(node, body, key, variables)
+        self.next_tag = Structure.new([[:loop_open, next_scope_id, key, unkeyed]])
 
-        enclosed(:loop, loop_label(node), node) do
+        enclosed(:loop, loop_label(node), node, unkeyed) do
           visit_erb_control_node(node) do
             yield
             close_with(node.end_node, :loop_close)
@@ -942,10 +961,11 @@ module LiveCable
       # @param kind [Symbol] :loop, :row, :helper or :begin
       # @param label [String] How an error names the construct
       # @param node [Herb::AST::Node] The construct's tag
+      # @param unkeyed [UnkeyedLoop, nil] A loop's, when it has no row keys
       # @yield Visits the construct
       # @return [void]
-      def enclosed(kind, label, node)
-        self.enclosing += [Enclosing.new(kind, label, location(node))]
+      def enclosed(kind, label, node, unkeyed = nil)
+        self.enclosing += [Enclosing.new(kind, label, location(node), unkeyed)]
         yield
       ensure
         self.enclosing = enclosing[0...-1]
@@ -1049,6 +1069,113 @@ module LiveCable
         id
       end
 
+      # A loop with no row key gets checked while warnings are on, unless
+      # it has no variables a key could read, it iterates a literal or a
+      # constant, whose rows never shift, or its rows are live(...) calls, which the client
+      # matches by the child's live id.
+      #
+      # @param node [Herb::AST::Node] The loop's tag
+      # @param body [Array<Herb::AST::Node>, nil] The loop's body
+      # @param key [String, nil] Its key code
+      # @param variables [Array<Symbol>] The loop's variables
+      # @return [UnkeyedLoop, nil]
+      def unkeyed_loop(node, body, key, variables)
+        return if key || variables.empty? || !LiveCable.configuration.warn_unkeyed_loops
+        return if node.is_a?(Herb::AST::ERBBlockNode) && fixed_rows?(block_call(node.content.value.strip))
+
+        element = sole_child(body)
+        return if element.is_a?(Herb::AST::ERBContentNode) && live_call(element)
+
+        UnkeyedLoop.new(location(node), variables.first, matched: dynamic_key?(element))
+      end
+
+      # @param call [Prism::CallNode, nil] The call a loop's block is passed to
+      # @return [Boolean] Whether every render gives the loop the same rows
+      def fixed_rows?(call)
+        return false unless call
+
+        receiver = call.receiver
+        case receiver
+        when Prism::IntegerNode
+          Array(call.arguments&.arguments).all?(Prism::IntegerNode)
+        when Prism::ConstantReadNode, Prism::ConstantPathNode
+          # Not find_each, whose constant is a model
+          call.name.start_with?('each')
+        else
+          literal?(receiver)
+        end
+      end
+
+      # @param element [Herb::AST::Node, nil] The one node a loop's body renders
+      # @return [Boolean] Whether the page matches the rows by an id or
+      #   live-key, though the compiler can't key the loop by it
+      def dynamic_key?(element)
+        return false unless element.is_a?(Herb::AST::HTMLElementNode)
+
+        attribute = key_attribute(element)
+        !attribute.nil? && static_attribute_value(attribute).nil?
+      end
+
+      # @param node [Prism::Node, nil]
+      # @return [Boolean] Whether it is a literal with no Ruby that varies, such as %w[s m] or (1..3)
+      def literal?(node)
+        return false unless node
+
+        node = node.body.body.first while node.is_a?(Prism::ParenthesesNode) && node.body&.body&.one?
+        return false unless LITERAL_COLLECTIONS.any? { |type| node.is_a?(type) }
+
+        node.compact_child_nodes.all? do |child|
+          next literal?(child) if LITERAL_COLLECTIONS.any? { |type| child.is_a?(type) }
+
+          LITERAL_NODES.any? { |type| child.is_a?(type) }
+        end
+      end
+
+      # @return [void]
+      def note_field
+        enclosing.each { |construct| construct.unkeyed&.found_field }
+      end
+
+      # @param node [Herb::AST::HTMLElementNode]
+      # @return [Boolean] Whether it is a field that holds what the user sets
+      def field_element?(node)
+        return false unless enclosing.any?(&:unkeyed)
+        return false unless node.tag_name && UnkeyedLoop.field_tag?(node.tag_name.value)
+
+        type = open_tag_attributes(node).find { |attribute| attribute_name(attribute) == 'type' }
+        !STATELESS_INPUT_TYPES.include?(type && static_attribute_value(type)&.downcase)
+      end
+
+      # @param node [Herb::AST::ERBContentNode]
+      # @return [Boolean] Whether it is an output tag inside an unkeyed loop
+      def output_tag?(node)
+        enclosing.any?(&:unkeyed) && node.content && node.tag_opening.value.start_with?('<%=')
+      end
+
+      # The fields warning for each unkeyed loop of a block built as a tree
+      #
+      # @param block_tokens [Array<Array>]
+      # @return [void]
+      def warn_about_fields(block_tokens)
+        block_tokens.each do |type, _, context|
+          next unless type == :code && context.is_a?(Structure)
+
+          context.ops.each { |op, *args| args[2]&.warn_about_fields if op == :loop_open }
+        end
+      end
+
+      # @param body [Array<Herb::AST::Node>, nil] A loop's body
+      # @return [Herb::AST::Node, nil] The one node it renders, if it renders one
+      def sole_child(body)
+        significant = Array(body).reject do |child|
+          child.is_a?(Herb::AST::WhitespaceNode) ||
+            (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
+            !child.class.name.start_with?('Herb::AST::HTML', 'Herb::AST::ERB')
+        end
+
+        significant.first if significant.one?
+      end
+
       # The key of a loop's rows: the live-key or id of the one element its
       # body renders, when that attribute has Ruby in it. Nothing else may sit
       # in the body, because the key is read before the body runs.
@@ -1059,14 +1186,7 @@ module LiveCable
       def key_code_for(body, variables)
         return if variables.empty?
 
-        significant = Array(body).reject do |child|
-          child.is_a?(Herb::AST::WhitespaceNode) ||
-            (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
-            !child.class.name.start_with?('Herb::AST::HTML', 'Herb::AST::ERB')
-        end
-
-        element = significant.first
-        return unless significant.one?
+        element = sole_child(body)
         return live_call_key_code(element, variables) if element.is_a?(Herb::AST::ERBContentNode)
         return unless element.is_a?(Herb::AST::HTMLElementNode)
 
@@ -1095,11 +1215,7 @@ module LiveCable
       # @param variables [Array<Symbol>] The loop's variables
       # @return [String, nil] Ruby that computes a row's key
       def live_call_key_code(node, variables)
-        return unless node.tag_opening.value.start_with?('<%=')
-
-        result = Prism.parse(node.content.value.strip)
-        call = result.value.statements.body.first if result.success? && result.value.statements.body.one?
-        return unless call.is_a?(Prism::CallNode) && call.name == :live && call.receiver.nil? && call.block.nil?
+        call = live_call(node) or return
 
         name, options = call.arguments&.arguments
         id = live_call_id(options)
@@ -1108,6 +1224,16 @@ module LiveCable
         return unless name && id && pure_node?(name, variables) && pure_read?(id_code, variables)
 
         "[(#{name.slice}\n).to_s, '/', LiveCable::Component.resolve_id((#{id_code}\n)).to_s].join"
+      end
+
+      # @param node [Herb::AST::ERBContentNode]
+      # @return [Prism::CallNode, nil] The live(...) call, when the output tag is only that
+      def live_call(node)
+        return unless node.tag_opening.value.start_with?('<%=')
+
+        result = Prism.parse(node.content.value.strip)
+        call = result.value.statements.body.first if result.success? && result.value.statements.body.one?
+        call if call.is_a?(Prism::CallNode) && call.name == :live && call.receiver.nil? && call.block.nil?
       end
 
       # @param options [Prism::Node, nil] The live(...) call's second argument

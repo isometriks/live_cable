@@ -332,6 +332,14 @@ A collection stream's rows stay out of that morph. When a render changes somethi
 
 Rows are matched by key when the loop body renders a single element with an `id` or `live-key` attribute that contains Ruby, as in the example above. The key is read before the row renders, so its Ruby may only read the loop's own variables: `todo.id`, `todo[:id]`, `"todo-#{todo.id}"` or `dom_id(todo)` all work, while something like `cycle('a', 'b')` or `n += 1` leaves the loop unkeyed. Without a key, rows are matched by position, which is still correct but sends every row after an insertion or removal. If two rows render the same key, that render matches by position.
 
+In development, LiveCable logs a warning, once per loop, for a loop without a key whose rows render form fields (`<input>`, `<select>`, `<textarea>` or a form helper such as `f.text_field`), or that renders more than 50 rows in one render. Matched by position, text the user typed in one row can end up in another after a row above it is added or removed, and a long list is resent from the change down. The warning names the template's file and line and the fix:
+
+```text
+[LiveCable] app/views/live/todo_list.html.live.erb:4: this loop's rows render form fields but have no key, so the client matches them by position: after a row is added or removed, what the user typed in one row can end up in another. Render each row as one element keyed by the loop's variables: id="<%= dom_id(todo) %>" or live-key="<%= todo.id %>" (config.warn_unkeyed_loops = false turns this off)
+```
+
+A loop over a constant or a literal, such as `SIZES`, `%w[small large]`, `(1..12)` or `3.times`, a loop whose rows are `live(...)` calls, and a [collection stream](/guide/collection-streams) don't warn, since their rows never shift or are always keyed. Nor does a loop inside a block helper such as `form_with`, which [stays HTML](#what-stays-html), so the compiler doesn't see its rows; an `id` on each row still lets the morph match them. Turn the warning on or off with [`warn_unkeyed_loops`](/api/configuration#warn-unkeyed-loops).
+
 A body that is only a `live(...)` call is keyed by the child it renders: each row's key is the child's live id, the component name and `id:` joined by a `/`, so the client finds, moves and patches the row by the child component whose root it is, whatever `id` that root carries. The same rule applies: the name and `id:` may only read the loop's own variables. A record passed as `id:` keys the row by its `dom_id`, as `live` does.
 
 ```erb
