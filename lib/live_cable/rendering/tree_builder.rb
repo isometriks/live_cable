@@ -43,7 +43,7 @@ module LiveCable
 
       # @!attribute ops
       #   @return [Array<Array>] [:cond_open], [:branch, scope_id], [:cond_close],
-      #     [:loop_open, scope_id, key_code], [:loop_close],
+      #     [:loop_open, scope_id, key_code, unkeyed_loop], [:loop_close],
       #     [:partial_open, scope_id, virtual_path], [:partial_close] around a
       #     live partial, and [:stream_open, scope_id, name, param,
       #     user_id_code, location], [:stream_close] around a stream's row
@@ -56,7 +56,7 @@ module LiveCable
 
       Scope = Struct.new(:id, :var, :statics)
       Conditional = Struct.new(:var)
-      Loop = Struct.new(:id, :rows, :keys)
+      Loop = Struct.new(:id, :rows, :keys, :unkeyed)
       StreamFrame = Struct.new(:name, :scope, :param, :user_id_code, :location, :path, :outer_src, :virtual_path,
         :key_id)
 
@@ -194,7 +194,7 @@ module LiveCable
           keys = args[1] ? next_var : nil
           src << "#{rows} = []\n"
           src << "#{keys} = []\n" if keys
-          stack << Loop.new(args[0], rows, keys)
+          stack << Loop.new(args[0], rows, keys, args[2])
         when :loop_close
           close_scope
         when :partial_open
@@ -264,6 +264,8 @@ module LiveCable
             # as an unkeyed one and its rows are matched by position.
             src << "#{node}['k'] = #{loop_frame.keys} if #{loop_frame.keys}.uniq.length == #{loop_frame.keys}.length\n"
           end
+          # A loop with fields has already warned
+          src << loop_frame.unkeyed.row_check(loop_frame.rows) if loop_frame.unkeyed && !loop_frame.unkeyed.fields?
 
           finish(node)
         end
