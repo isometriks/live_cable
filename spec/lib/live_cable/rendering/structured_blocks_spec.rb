@@ -424,9 +424,11 @@ RSpec.describe 'Structured control blocks' do
       time = lambda do |count|
         todos = Array.new(count) { |i| todo.new(i, 'x' * 100, false) }
         node = render_parts(partial, { todos: }).grep(Hash).first
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        LiveCable::Rendering::Tree.render(node, partial.statics)
-        Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+        Array.new(3) do
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          LiveCable::Rendering::Tree.render(node, partial.statics)
+          Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+        end.min
       end
       time.call(1_000)
 
