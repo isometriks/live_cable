@@ -256,6 +256,40 @@ def rename(params)
 end
 ```
 
+#### Validating a Form
+
+`live-form` sends on the form's `submit` event, which the browser fires only once the form passes its own validation. A field with `required`, `minlength`, `pattern` or a message set with `setCustomValidity` stops the submit before anything is sent, and the browser shows its message; what was typed stays. A script that only calls `event.preventDefault()` on `submit` doesn't stop LiveCable's own listener, so mark the field invalid instead.
+
+Validation on the server re-renders the component to show its error, and that render is the reply to the form, so the form's fields take the values the server rendered: a field the template renders empty comes back empty. Render what was submitted back into the field, as a Rails form does when it re-renders with errors:
+
+```ruby
+reactive :draft, -> { '' }
+reactive :error
+
+def add(params)
+  title = params[:title].to_s.strip
+
+  if title.length < 10
+    self.draft = title
+    self.error = 'Use at least 10 characters'
+    return
+  end
+
+  todos << { title: }
+  self.draft = ''
+  self.error = nil
+end
+```
+
+```erb
+<form live-form="add">
+  <input name="title" value="<%= draft %>" minlength="10" required>
+  <p><%= error %></p>
+</form>
+```
+
+With `form_with model:`, the fields render the model's values, which still hold what was submitted, along with its errors.
+
 ### The `live-reactive` Attribute
 
 Use `live-reactive` to sync input values with reactive variables. The corresponding reactive variable must be declared with `writable: true` in the component — see [Writable Reactive Variables](/guide/reactive-variables#writable-reactive-variables).
