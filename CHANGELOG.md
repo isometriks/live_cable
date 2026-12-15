@@ -60,6 +60,17 @@ turns a 0.7 page away.
   See the testing guide's
   [Collection Streams](https://livecable.io/guide/testing#collection-streams).
   (gem)
+- **In development, a loop without row keys whose rows render form fields, or
+  that renders more than 50 rows, now logs a warning.** Unkeyed rows are
+  matched by position, so after a row is added or removed, text typed in one
+  row can end up in another, and every row below the change is resent. The
+  warning is logged once per loop and names the template's file and line and
+  the fix: `id="<%= dom_id(item) %>"` or `live-key` on the row's element.
+  Loops over a literal or a constant, rows that are only `live(...)` calls and
+  collection streams don't warn. `config.warn_unkeyed_loops` turns it on or
+  off; it is read when a template compiles, so with it off the template does
+  no checks. See [Row
+  Keys](https://livecable.io/guide/partial-rendering#row-keys). (gem)
 
 ### Fixed
 
