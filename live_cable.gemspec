@@ -35,7 +35,7 @@ Gem::Specification.new do |s|
   s.add_dependency 'actionview', '>= 7.1'
   s.add_dependency 'activemodel', '>= 7.1'
   s.add_dependency 'activesupport', '>= 7.1'
-  s.add_dependency 'herb', '~> 0.10.2'
+  s.add_dependency 'herb', '~> 0.11.3'
   s.add_dependency 'prism', '>= 1.0'
   s.add_dependency 'zeitwerk', '~> 2.6'
 end

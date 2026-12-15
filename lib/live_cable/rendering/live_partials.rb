@@ -854,7 +854,7 @@ module LiveCable
         # @return [Site, nil]
         def site_for(node)
           code = node.content&.value
-          return if node.tag_opening.value.start_with?('<%#') || !code&.include?('render')
+          return unless code&.include?('render')
 
           self.line = node.location.start.line
           sole = sole_render(code) if node.tag_opening.value.start_with?('<%=')

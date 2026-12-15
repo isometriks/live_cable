@@ -6,14 +6,16 @@ structured:
   live/badge.html.live.erb: 1597753c98839d09e6453e8d073826d25c0fc5cbc4dfcb344bfa3afa3ae31ce2
   live/block_local_read.html.live.erb: fd22ff4594dc9970863898fdca2cde538507e7864aec01afba254f7c4919dcd7
   live/busiest_lists.html.live.erb: 2cdafa9738b19c6de8a1ebcab4af4e726ed17cbee35e08a7637afe71cfd5c310
-  live/cached_header.html.live.erb: 7f1378f93a1e6a41837d51a9ea1d722c058578e93095033fe4a1d8f04d312f98
-  live/cached_rows.html.live.erb: e9ffea3e4092a37c9f618ae4ccdae0f298e518f815c8e66ccbdacc4c801da89c
+  live/cached_header.html.live.erb: 7dd676e9e8780e6f69f92d84e0868c0219d91201cbac4f51271a43ce63c7cc1f
+  live/cached_rows.html.live.erb: 4d7ae281373b09139e805288bff7ac65f35a66ab50fd358b69079546410f40a9
   live/card_board.html.live.erb: 8b3d10306fcd44551f859006768c948b4ce04b4e40c0625536d6a0eb5992a9e1
   live/card_stack.html.live.erb: ca5707149329b52d2936e16e4c7d550ef64ee68865e2df21ace8d755ce26d869
   live/cart_filter.html.live.erb: cd9b8067c429efaac28f151e16bd6adb82ddb337ca07ff8eec724e8796f76458
   live/cart_list.html.live.erb: 4608c32c7bd1aa5e4f19cffdf30e119a458af944bd38dfa018f685f3a7ef1b55
+  live/chat/_message.html.live.erb: b1736022cb7d4b8c395d1946b893d5096b7b1c3e90e01035dd66c15cbd57331a
+  live/chat.html.live.erb: e7edd85892b6f1c5ca2cb41177fa2357f9ce827f6f07baf0e3fa0a5d3dbd9614
   live/chat_test.html.live.erb: b5fb7c6ea759be2c70fbceafa844d181a37ddefe9bb2fecde47ca614cb6febdb
-  live/checklist.html.live.erb: 3f21ed55b21989ae678903151886c24dcda92799313107490500f66a2e15b691
+  live/checklist.html.live.erb: 6978dc626a6f36fabe7c6c0fd9c077f287b9c5b899f49178914d3dcd24e17e75
   live/child.html.live.erb: c9fdac63188d926548c0f22bfccb3a5e676f1cf77b2c8cfd036bc76579ea05c6
   live/chore_counts.html.live.erb: 6f7d494f17ced5578de1e177fd1d35dbe6515385c8313852f22b5ce9c5e3a6d7
   live/chore_list.html.live.erb: c9fbbd5a386773575f16490024a3639c032417a4dba75dd314cf4eedab7de0ba
@@ -30,9 +32,9 @@ structured:
   live/compound_holder/hidden.html.live.erb: 36993e5fea7e1c7bf797b21f546f6df9427504622ca491db1fe1b5010745cc0b
   live/compound_holder/shown.html.live.erb: 6ca83269cd444c2efa1cf91ded6ab05800656f92c86def2beec529be02be04db
   live/connect_gate.html.live.erb: 9c7abf663e5b7ab995f1e65cc2df8885c10f21e8c00d3ac2bfcb8c817da75bcf
-  live/content_for_heading.html.live.erb: ef1675cc9954f1a259d55aca711e75ca3f9ccf74065b36dca7bd41a044b47bee
+  live/content_for_heading.html.live.erb: 722c0c2e7008fd8235b8c5c23e7d34d1fc6aa180df3057054c6123838c143e30
   live/counter/deep.html.live.erb: 1915fc0c8260d5f2129b533da1b229e25afa511e8b934db4b0d874310d06d0b0
-  live/counter.html.live.erb: a76d5c900177e50a785c7755220771df7fb06cee02d3a581f9a594e591b9dd66
+  live/counter.html.live.erb: bf9e7d68a34a2f8fad0719e8c63236017966455970f726bd13d786f1b1f11b2c
   live/counter_host.html.live.erb: ae74c0dfa3de2d0c44ba86124efef005366bfe26fb2acd8ed5f16671fbe762b1
   live/default_kind.html.live.erb: 11582172a28da39fd1b51cbe0bf52b0c5863fbb2de1b4008c17da4d88252672e
   live/default_reader.html.live.erb: 3dba7988c56d9cb890a4f7b00232023bd3a960b4be4e5d11ed35c2816abd4cc1
@@ -50,7 +52,7 @@ structured:
   live/error_on_subscribe.html.live.erb: 9bd35324b231199503024ba957885af1393734aec3cf02b1e8a754c13ef8fdfc
   live/error_test.html.live.erb: e874fe8afd38ee6c735baeef237c610150280a0e1d989141ed6aec7106a51bec
   live/event_test.html.live.erb: 7a0ec13bb7247b2584b09fda4fcd478c3ed9714620c6410396436555f04cadae
-  live/expression_comments.html.live.erb: 48e8f5a4254270050de29f07c8935f93378ed94afe019172f219d45233509a6e
+  live/expression_comments.html.live.erb: 526312837ec2a48fae65fa02e78e39255e46e5bfd58f7ab1d97151367ca2dc4c
   live/failing_disconnect.html.live.erb: c69d207471d48e46eb63b86e266dc06e1ff27fca5840705ab51685823f204295
   live/failing_initial.html.live.erb: cf872af201565026be279f85836e02d2b054ee4dd1c65ea96bb8351c550d0636
   live/failing_initial_parent.html.live.erb: 97b6afe35601bda52aaa543661795e24c59609a24197ce7ca4adcd22e25d1a25
@@ -61,7 +63,7 @@ structured:
   live/gated_child.html.live.erb: b714b899f7f3ea94c3ac447a45400e116bff8a22ab7823a1f8723f75b9f80603
   live/gated_parent.html.live.erb: baec722d3abbe6cf89a78228fec3051dc9e02318882dbba82bac83536251a296
   live/grandparent.html.live.erb: 90847899d4269849adbdda61d8887d18b3dae79b96a97a539a1610a11f16b255
-  live/grouped_todos.html.live.erb: 20a70e8de0ea87e0e77d3178fe111d1cc7bc1eea911668c8280e2ca3fe88e018
+  live/grouped_todos.html.live.erb: 5904168f244d46f8a165edf18dc1ff84ace99a2ac11a6c30d8a7811dbe1ac6f6
   live/guarded.html.live.erb: 9fb7dd557a27bba1e24c470f53608d356b86a4ee366bde752df373d611b65778
   live/guest.html.live.erb: d247333036d1f6aa9cf30655975498bd7d624c38e4547d9a251c0241aa8aadea
   live/guest_list.html.live.erb: 76c8cc919b21fb457450afa2f8aa5fb80a810405ecd26acb1e9645fe6f642d9f
@@ -89,7 +91,7 @@ structured:
   live/latest_chores.html.live.erb: c32275bc757da595aa9f3e8d9e1c9b983ba59cc2a371cadca025e4ba6c417f14
   live/layout_partial.html.live.erb: 980f4bc99ed7540a9f3d923404a48966043d1627310759b48643fce9429e1c35
   live/live_partial.html.live.erb: af461ce83c70134bc07bfdc511b803b86fb46e8b5c983b897846ab8c7c55add7
-  live/loading.html.live.erb: 5d4462dfb63767f0eadd18d9909cd9c75a2c80f31112029316e0b71fc55e55ff
+  live/loading.html.live.erb: b35a36a306add4cc297f976bce2b81db60626c402b1a33beec044c3b4d2eeae8
   live/local_calls.html.live.erb: 4ef5964deaa59b5c58c843127f0e670cb0f9112a3ff170467dd98d0b8eb48609
   live/local_vars.html.live.erb: 9cd85c8cf0a74f1f1415532bdfbce4df7dd61209a4e1cbf59ac86aaa9b5cda90
   live/localized.html.live.erb: 72378a1a60873ca84ff4b82132455ea870b6c95623ddbf7f49a3024bf138ef25
@@ -152,8 +154,8 @@ structured:
   live/lp_parity/_row.html.live.erb: 4e0d1dcabe42ef8a3ea5e5180765258b4584c04a60b4e41b07a5f6ca0c82eca3
   live/lp_parity/_spaced.html.live.erb: fb96469c8a96dda324cd7af5ec3273cad3a8261b04c7a43bf942518c16ef21f0
   live/lp_parity/_word.html.live.erb: affb2cbd214883fc7d308a0958dd0cc12b1434f61b8bb12832ca365807bb11ac
-  live/lp_parity.html.live.erb: 3ae93d197331c85f267850d6c697378850418a42d1cf15fdef63b5f51460363b
-  live/lp_parity_plain.html.live.erb: 51de5de1a4ecbdd0b12529e12c8185f377ba31a9c7b6570dbab3005273f33f5c
+  live/lp_parity.html.live.erb: dc67f49c9272eb323ce897111e4841aedda776caf116deddfcf1a3c8de8b0a1e
+  live/lp_parity_plain.html.live.erb: 7d13ca1fcae98e11d3209033ffacb3a44fc5d36126ee87cb53e2be357c64bfa0
   live/lp_rows.html.live.erb: 645d2189a465cbc97bf02c0545a23c777a7bc7f6e040ec20fef045972326a7a1
   live/lp_shell.html.live.erb: 681fe9da90ee448ea1cdb8554b4aca2ad29e1cb1476757cc5eb1543ff254a1dc
   live/nested_writes.html.live.erb: 1538d4204dce4f1dda9c3683172b761788ced82462c315dd33676adce8e0f273
@@ -161,8 +163,8 @@ structured:
   live/numbered_list.html.live.erb: a7fcec5c5d8f2a7e12c3406e0b0db02fe435c62fae4fdc93289af347b4f3e10f
   live/page_context.html.live.erb: 93d0f18683eaa82cc5e9a3ac9410b876091580c6f1549ac94c05f98c489508ab
   live/panel.html.live.erb: f9f721f13b59a50c066951b5d896b2a2db48f3ad9cd429ced79371fa5ce887d0
-  live/parent.html.live.erb: 75a54551b651c9355b1dcef9641334098e3dcf7969d6733b167fb0424b16fd56
-  live/passes_component.html.live.erb: 109a0394cd18d57eeea767b9e601167267a6669e3dd470aa3f273b17f7872abe
+  live/parent.html.live.erb: 0fe11b566dd04e0288ca674f5388e27c26fd2965c740220ad5a335251351b4f5
+  live/passes_component.html.live.erb: 9423f689b02757d286be6c9fc1a81df16773c759ee18ccc0ea3e6e7000bdd488
   live/pausable.html.live.erb: 30381eaf6ebdbadffdb56e1c953ae85220e4bdeea5977451d3dbd7f21c66beb5
   live/pausable_host.html.live.erb: a070057e53c8eb92e7dd6a401596ab0cb518ac784167ecc91d9e233d30320001
   live/person_chores.html.live.erb: c4e09c4837a77c342307a6ba42257101e1548f8e49009b4059792785015602b3
@@ -176,7 +178,7 @@ structured:
   live/receiver_calls.html.live.erb: e25489722880e3fbe58dea2e2f488f0dd36af64a3791ca275fbbc1e81b542f38
   live/record_list.html.live.erb: 794111c126ec2af9762ecf38d563728a868d82836639fd8c0780bb1464c4b61b
   live/record_row.html.live.erb: 2d98402f7332a1d1a2606c113a89dfda6b3bb0f53eced9f09077572800a4f43b
-  live/recursive.html.live.erb: 76d23547dc7a618e73239dee466b8f1cf998076942f436822e2825881cd354e3
+  live/recursive.html.live.erb: adaa47a7c3168f91a7e699f16af7a6eb764a7b559935cc781f2bd764755d1832
   live/render_component.html.live.erb: fb983bdc9bc6d76cd6d54687089b89065617ae67dc9caf248b85f69c7e42804e
   live/render_log.html.live.erb: deb1977c89df4f3c42789c12a14db046ea4528e68a8b9892a1267701cb9cc288
   live/renderer_names.html.live.erb: c4b6d18ecc232a5bed147517184d7a43643c9a0d4b036a7e474c334cf23d9c8e
@@ -188,7 +190,7 @@ structured:
   live/reply_parent.html.live.erb: f336c6a2d53af489d5ae04806ab29619149c18dd20da1dc7078edf330e07b971
   live/reply_parent_blocks.html.live.erb: 84fc842ebd2998e952c19d853fd09613bfea74785c1ff9a014d97bd880ad63f9
   live/request_marker.html.live.erb: 221a37975a7fa2b2f1cfc7503694da705938aa9431d8f49d2ae15851d9e79e73
-  live/reused_locals.html.live.erb: 79f3db97c6dc3e253d3c3010c5f9d1f25ed212ff95015e2b3f2a26a47486c565
+  live/reused_locals.html.live.erb: 04ea93d7fab85319dbff6f323331dfa613dd745428aeb6f353ddfda3e22e390f
   live/revocable.html.live.erb: 2ecaa42641f5ac63b0afd6586bffe6dee37f742d4748d2dc393c59b67a43ccef
   live/room.html.live.erb: 6b3afb8a024d7b9f02efc63baa42f877334cdc2f129a82675125981e4cda0aa8
   live/row_forms.html.live.erb: cfb3617c294743a3e7cd59c5b1ebeb516f6a50246a9ab99a8bde985de5d50799
@@ -207,7 +209,28 @@ structured:
   live/sortable_item.html.live.erb: 187bef1d7d1c326fc025fc0ad23ccc0ee778b9af0ccc91c0c75f3717b552f6ba
   live/sortable_list.html.live.erb: d72873e70dd8192860caf3c8db1a9766fc4277eca94c1f9d3a8815e815c63003
   live/stack_card.html.live.erb: f199f8ee602068e9f6c2ce12b027204030c9943b5328cffe506559985255da69
+  live/stream_feed.html.live.erb: d1ed3c9d08ffcaef50f9b96d6c4fe81a765d24715db5e77ee8eecc76cdfe3d95
   live/stream_test.html.live.erb: c33867f7fec7e6dc17aca2b73fa8487c9ade5b9f8747db4c1f5c921e8433e60f
+  live/streams/_identified_message.html.live.erb: e2dae35c11480c8d0641e6f224cea7e95e95bde1a67ae94829c5e68e40273b62
+  live/streams/_list.html.live.erb: ee8cf9b5bf77dc1f159ca6c1472f6f4ee8f6ed0c42c446bb07d7201e16fec3fc
+  live/streams/_message.html.live.erb: 205780dfc967ad50972c7ec231d191c25a47a3e5998a0dfccd5c08c1e9301b99
+  live/streams/_noted_list.html.live.erb: 79d0b49ad4f6269f4565dec772cd406a74d3765e41f537933a3d35c230eef9e4
+  live/streams/_shapes.html.live.erb: 58df09ee704158527cb7379cdd16d2c7401e0e3782a0157fe2dbee3d705bd923
+  live/streams/_titled_list.html.live.erb: f8ccd9fe8f0ece98a30b621e233b99f59de96c75b52a1f45981f0e9b63557446
+  live/streams/_two_roots.html.live.erb: f76a897e46f3ada16741a5b26fb00d578d4a10586cd72c296c06d4f308b3f9d6
+  live/streams/badged.html.live.erb: c75d51060cd8f820ec907d858a486848779216eba4cf6842b93fd6ff9008ddf6
+  live/streams/chat.html.live.erb: cf1d02c3e6afd5ed7d7840fa35e17635d053935a04089ce981b06d7f76bf2c87
+  live/streams/counted_inbox.html.live.erb: 7dff6ae20105f5a9033ac764aeaad3275abc6c9aff0c2c487cf419c19b4c92b1
+  live/streams/event_feed.html.live.erb: a2bb687723614e3c3847e2db789799bb4c85bfd979170b93a389e4e4f155089d
+  live/streams/feed.html.live.erb: 3a0d4da09700e1c9b1d3589dd5f06d72df4e0dda6e54997a025c44b8fe3c9135
+  live/streams/inbox.html.live.erb: 2ff8a45c99a1330055bfd3cb02c7ae598e1169dc9713917ecc4cfb772f1fdb24
+  live/streams/lobby.html.live.erb: a7e3c11d62cbd72d253016e1ac79ee98d126823b120889a1826e04ce1a7e996c
+  live/streams/noted.html.live.erb: c17e0971580bc8e058954c19e5deac3ca30d2cd0cd8e5c70f9ae7bf2e3a7ec5e
+  live/streams/own_ids.html.live.erb: 2cb543269afba71958f7c3c95782cc92b24fba08a0d5c2cf9c386e78bb39ec1c
+  live/streams/paged/empty.html.live.erb: f95ca3f55aa5725a4e640661d772cf35b46e0055cb786a0af5472bb61a182fce
+  live/streams/paged/list.html.live.erb: 5f9d0a60d2ae63b9e472e8ee5041901762501478f11c9e2fa2f217df6f42fd8a
+  live/streams/room.html.live.erb: 50352c927648366fa19004b657dd5ff75c4e8f4fb22017a2306e4945337e097d
+  live/streams/wrong_ids.html.live.erb: 5a68321dcb6914f106e235952f47306822317b13112ad55819ba3b48032fc37e
   live/table_option.html.live.erb: 64205f87320fb74313f96f114ec45498c419bbad2712b5cd4fbe945be79f0fe7
   live/table_row.html.live.erb: 30421a1828817f1ebeb356ec4da41a4495d70488b85edfe9e47bd6ea2ac5224d
   live/table_rows.html.live.erb: bda5a4c2da3551d09ac972e517a53d0fb2b72cb92f20fff901387c2ea0e31243
@@ -218,6 +241,7 @@ structured:
   live/template_locals.html.live.erb: 11a92cafdb5c59490501551c1e95d7760abb48e77916712c0bf3a029a989ccb2
   live/theme_host.html.live.erb: ee381283950dbbb78de4f9ef2c8724c7a7726ee993ddbd5f577b75536c42cbe9
   live/theme_switch.html.live.erb: bf107bb71317bf1cf8b1db2aa2ce77ef6c9daacd57498c851e3ae7d0f5dfe6a2
+  live/ticker.html.live.erb: d13596bf0805a66a041fc4eae0fe448438b15f7e1cd9638c4f9e8f2b1a74147a
   live/todo.html.live.erb: 70d77d0a129a9680067a080ba5f1e7dd0a4ff62a192fa82f0f6295918c84545b
   live/todo_list.html.live.erb: d53b196f3d8b6721e4c9238dc182ef53552f335a49cac3d9907417ba97fb45cf
   live/toggle_host.html.live.erb: dc2996cec3a2b5351d3f8d89612253a2a03d6e64fc203de82e0b0db22e778958
@@ -230,6 +254,8 @@ structured:
   live/translated_child.html.live.erb: a46e4d10ad6f9e869beafaab37b35f1e3b02679e3993df1e20214e48cb958abc
   live/translated_compound/even.html.live.erb: d9d4e6cca3e095934834b1bb6df3a02303094b413727c7e79bddc47208b2580e
   live/translated_compound/odd.html.live.erb: 9b812921b1a377a548d10d8365db8155a2ca05c2dcbd6e3fccfa1def3c0e3385
+  live/unkeyed/_note_row.html.live.erb: 9f73217cc6a43d841501ff01efe7cd300aacbb8c04137f77c8a78798130a130c
+  live/unkeyed/_notes.html.live.erb: e86e297a44c17d8bbb8ca6101cb68e5669a0dd8ceafefb628f40538827fe201c
   live/unread_locals.html.live.erb: f37d199d8ef03bae7707e154bdc698bca40726d67fe90b3c5e18d4569c0d7774
   live/whoami.html.live.erb: 18198186ad226d5e4c1d6638c55088eb9c92983e5664943044480252b31f8c1f
   shared/_live_card.html.live.erb: 897e00c9f407e7ef18b3fb37e4a028e7a4b2a59ba96e409badd9a6f92cc97369
@@ -240,14 +266,16 @@ plain:
   live/badge.html.live.erb: 1597753c98839d09e6453e8d073826d25c0fc5cbc4dfcb344bfa3afa3ae31ce2
   live/block_local_read.html.live.erb: 67620bb9370e4316ee0b649876d79f1a32f05793477ebc1d7af967ec8cd73131
   live/busiest_lists.html.live.erb: 2cdafa9738b19c6de8a1ebcab4af4e726ed17cbee35e08a7637afe71cfd5c310
-  live/cached_header.html.live.erb: 7f1378f93a1e6a41837d51a9ea1d722c058578e93095033fe4a1d8f04d312f98
-  live/cached_rows.html.live.erb: df3f304c7b9b3aec36b4e2fd89d24351c944507687584c3ad69c579bbb9706b8
+  live/cached_header.html.live.erb: 7dd676e9e8780e6f69f92d84e0868c0219d91201cbac4f51271a43ce63c7cc1f
+  live/cached_rows.html.live.erb: f1e31a7d713b31de4370eba5138ed72a3d5efe77a6a4da455aec12793ab157f3
   live/card_board.html.live.erb: 84e4b40239d890ccfbcf9b0f189633cc747085e9fff96e5b5e6805acb46a4cdd
   live/card_stack.html.live.erb: e23fe2c230b96569caf5cb51f9c87d0ac82c75ada8aaa033555c805cd1a48a07
   live/cart_filter.html.live.erb: cd9b8067c429efaac28f151e16bd6adb82ddb337ca07ff8eec724e8796f76458
   live/cart_list.html.live.erb: 95960e396c07aad458830d2cabf260adbc0a34cd435808d136c82934a5e0c051
+  live/chat/_message.html.live.erb: b1736022cb7d4b8c395d1946b893d5096b7b1c3e90e01035dd66c15cbd57331a
+  live/chat.html.live.erb: 296eb7343fb5ebe5022bd63270a893b3999b606727cc6b179b73452ff5ffa65a
   live/chat_test.html.live.erb: 12a4452b2797011878a175fa8184f9296ff04dfafc088f618f68889de6437166
-  live/checklist.html.live.erb: eef0655533db2ca5420e9ef27b376a6e5d1ee48edebfc2820fba79a8739f18f2
+  live/checklist.html.live.erb: 1b0e768c6553adf7d4afc2fbeccecd3f82d8af02b6f0c6dc03ab8e3cbb7c7426
   live/child.html.live.erb: c9fdac63188d926548c0f22bfccb3a5e676f1cf77b2c8cfd036bc76579ea05c6
   live/chore_counts.html.live.erb: 6f7d494f17ced5578de1e177fd1d35dbe6515385c8313852f22b5ce9c5e3a6d7
   live/chore_list.html.live.erb: a92c80e2578bd267f755bc77a44f508ab5bacb7bf87f3fb5c805b057fb90656f
@@ -264,9 +292,9 @@ plain:
   live/compound_holder/hidden.html.live.erb: 36993e5fea7e1c7bf797b21f546f6df9427504622ca491db1fe1b5010745cc0b
   live/compound_holder/shown.html.live.erb: 6ca83269cd444c2efa1cf91ded6ab05800656f92c86def2beec529be02be04db
   live/connect_gate.html.live.erb: 9c7abf663e5b7ab995f1e65cc2df8885c10f21e8c00d3ac2bfcb8c817da75bcf
-  live/content_for_heading.html.live.erb: ef1675cc9954f1a259d55aca711e75ca3f9ccf74065b36dca7bd41a044b47bee
+  live/content_for_heading.html.live.erb: 722c0c2e7008fd8235b8c5c23e7d34d1fc6aa180df3057054c6123838c143e30
   live/counter/deep.html.live.erb: 1915fc0c8260d5f2129b533da1b229e25afa511e8b934db4b0d874310d06d0b0
-  live/counter.html.live.erb: a76d5c900177e50a785c7755220771df7fb06cee02d3a581f9a594e591b9dd66
+  live/counter.html.live.erb: bf9e7d68a34a2f8fad0719e8c63236017966455970f726bd13d786f1b1f11b2c
   live/counter_host.html.live.erb: ae74c0dfa3de2d0c44ba86124efef005366bfe26fb2acd8ed5f16671fbe762b1
   live/default_kind.html.live.erb: 11582172a28da39fd1b51cbe0bf52b0c5863fbb2de1b4008c17da4d88252672e
   live/default_reader.html.live.erb: 3dba7988c56d9cb890a4f7b00232023bd3a960b4be4e5d11ed35c2816abd4cc1
@@ -284,7 +312,7 @@ plain:
   live/error_on_subscribe.html.live.erb: 9bd35324b231199503024ba957885af1393734aec3cf02b1e8a754c13ef8fdfc
   live/error_test.html.live.erb: e874fe8afd38ee6c735baeef237c610150280a0e1d989141ed6aec7106a51bec
   live/event_test.html.live.erb: 55e5574ac484342de315b940358a9293cb1c8bce997e80304b6dee666b53f0c7
-  live/expression_comments.html.live.erb: 48e8f5a4254270050de29f07c8935f93378ed94afe019172f219d45233509a6e
+  live/expression_comments.html.live.erb: 526312837ec2a48fae65fa02e78e39255e46e5bfd58f7ab1d97151367ca2dc4c
   live/failing_disconnect.html.live.erb: c69d207471d48e46eb63b86e266dc06e1ff27fca5840705ab51685823f204295
   live/failing_initial.html.live.erb: cf872af201565026be279f85836e02d2b054ee4dd1c65ea96bb8351c550d0636
   live/failing_initial_parent.html.live.erb: 20a4a6fe0a6f07bd9edcf1dca8d594930cc7fc576b50ae15122f02133b82b20f
@@ -295,7 +323,7 @@ plain:
   live/gated_child.html.live.erb: b714b899f7f3ea94c3ac447a45400e116bff8a22ab7823a1f8723f75b9f80603
   live/gated_parent.html.live.erb: de5d2acae9e4da461147c0d675851dc3affd68edde25685375c72bf5488213f0
   live/grandparent.html.live.erb: 90847899d4269849adbdda61d8887d18b3dae79b96a97a539a1610a11f16b255
-  live/grouped_todos.html.live.erb: 0b6ac0bc3e7dc61e19a1dc98abada3a98b88dadb87c2ba8e649ab3f9fa224616
+  live/grouped_todos.html.live.erb: 598d6cb599cf0bf5a6dbedc4c6182c42f174f012571adb6767f79690c04849a0
   live/guarded.html.live.erb: 9fb7dd557a27bba1e24c470f53608d356b86a4ee366bde752df373d611b65778
   live/guest.html.live.erb: d247333036d1f6aa9cf30655975498bd7d624c38e4547d9a251c0241aa8aadea
   live/guest_list.html.live.erb: 32b3f603246f8dbec340269c3c923ba45d2785fa56141ee56b00c84420656b74
@@ -323,7 +351,7 @@ plain:
   live/latest_chores.html.live.erb: c32275bc757da595aa9f3e8d9e1c9b983ba59cc2a371cadca025e4ba6c417f14
   live/layout_partial.html.live.erb: 980f4bc99ed7540a9f3d923404a48966043d1627310759b48643fce9429e1c35
   live/live_partial.html.live.erb: c424e059ffb7bed89bb7361ec5169e4d177da7f95caf73758b1026f394a4ee5d
-  live/loading.html.live.erb: 5d4462dfb63767f0eadd18d9909cd9c75a2c80f31112029316e0b71fc55e55ff
+  live/loading.html.live.erb: b35a36a306add4cc297f976bce2b81db60626c402b1a33beec044c3b4d2eeae8
   live/local_calls.html.live.erb: 4ef5964deaa59b5c58c843127f0e670cb0f9112a3ff170467dd98d0b8eb48609
   live/local_vars.html.live.erb: 9cd85c8cf0a74f1f1415532bdfbce4df7dd61209a4e1cbf59ac86aaa9b5cda90
   live/localized.html.live.erb: 72378a1a60873ca84ff4b82132455ea870b6c95623ddbf7f49a3024bf138ef25
@@ -386,8 +414,8 @@ plain:
   live/lp_parity/_row.html.live.erb: 4e0d1dcabe42ef8a3ea5e5180765258b4584c04a60b4e41b07a5f6ca0c82eca3
   live/lp_parity/_spaced.html.live.erb: fb96469c8a96dda324cd7af5ec3273cad3a8261b04c7a43bf942518c16ef21f0
   live/lp_parity/_word.html.live.erb: affb2cbd214883fc7d308a0958dd0cc12b1434f61b8bb12832ca365807bb11ac
-  live/lp_parity.html.live.erb: a30f1210c0838c007c85773bc3b8acfbe43bf80585ab953837de599c40b87ba9
-  live/lp_parity_plain.html.live.erb: ac475b2b421313ce385e96a32a874fe844071056e8d29cc12fe15449262755fb
+  live/lp_parity.html.live.erb: 632a706ab345ab8fe540e3c4703250fbe2fbc7868cd2fe1a4bc31ec8707dd975
+  live/lp_parity_plain.html.live.erb: 4583b1b5a29edc021eb7ea687bb0864b2312e6b70edd13954b07493c20761544
   live/lp_rows.html.live.erb: 955d7c61b35534249ea19414247a917bf6bb5458c0674f7432080db7667e85d9
   live/lp_shell.html.live.erb: 681fe9da90ee448ea1cdb8554b4aca2ad29e1cb1476757cc5eb1543ff254a1dc
   live/nested_writes.html.live.erb: 1538d4204dce4f1dda9c3683172b761788ced82462c315dd33676adce8e0f273
@@ -395,8 +423,8 @@ plain:
   live/numbered_list.html.live.erb: a7fcec5c5d8f2a7e12c3406e0b0db02fe435c62fae4fdc93289af347b4f3e10f
   live/page_context.html.live.erb: 93d0f18683eaa82cc5e9a3ac9410b876091580c6f1549ac94c05f98c489508ab
   live/panel.html.live.erb: f9578214c38ea428750e483e0f9f2f9f64192cb3c6f845410890b24513670560
-  live/parent.html.live.erb: e6b3f7245cc027c2ee71a629b83fe7c79c91de896a69a62854850ac2de6342c0
-  live/passes_component.html.live.erb: 2b1522871cd5635606e7ef858b8603697a6357a77675343c7566b25a4c14441f
+  live/parent.html.live.erb: 6a8a24353865a16cbdeb1b2737abc92219a2d0bb3c3696d3a7ae5da631946288
+  live/passes_component.html.live.erb: af616f4636d02a194597ace728f569675f584863e0f1d45636a335ba6f71f447
   live/pausable.html.live.erb: 30381eaf6ebdbadffdb56e1c953ae85220e4bdeea5977451d3dbd7f21c66beb5
   live/pausable_host.html.live.erb: a070057e53c8eb92e7dd6a401596ab0cb518ac784167ecc91d9e233d30320001
   live/person_chores.html.live.erb: 55c3520ab168506f5c0ef39fe35a690a1dcbffa56c09f72a04772037e7bd22b7
@@ -410,7 +438,7 @@ plain:
   live/receiver_calls.html.live.erb: e25489722880e3fbe58dea2e2f488f0dd36af64a3791ca275fbbc1e81b542f38
   live/record_list.html.live.erb: 487d3f8da6755434971611cbbd8cff7a2e5577a2e090cb4ebac120daa70e3667
   live/record_row.html.live.erb: 2d98402f7332a1d1a2606c113a89dfda6b3bb0f53eced9f09077572800a4f43b
-  live/recursive.html.live.erb: 6c9f2c462987d4cc63a0977ba6098028c8cbc31db24a8cf6026545668cd6017c
+  live/recursive.html.live.erb: 274ccc3968a7543bb9333dd643785e3e75c39406679968ce6524c715c1513936
   live/render_component.html.live.erb: fb983bdc9bc6d76cd6d54687089b89065617ae67dc9caf248b85f69c7e42804e
   live/render_log.html.live.erb: deb1977c89df4f3c42789c12a14db046ea4528e68a8b9892a1267701cb9cc288
   live/renderer_names.html.live.erb: c4b6d18ecc232a5bed147517184d7a43643c9a0d4b036a7e474c334cf23d9c8e
@@ -422,7 +450,7 @@ plain:
   live/reply_parent.html.live.erb: 3ba02ab6ef24012ed253d32b6689ee8e299431a8f4b12623c55769c49e19b674
   live/reply_parent_blocks.html.live.erb: 3f81efcaee7e87cb59e8c69b5e4e50537032ba874099aa0fed3b8ff223e979a5
   live/request_marker.html.live.erb: 221a37975a7fa2b2f1cfc7503694da705938aa9431d8f49d2ae15851d9e79e73
-  live/reused_locals.html.live.erb: ab6507d7208dd487e0b34afc569a9772f0fccf0484464481b0210a79cc96ea2c
+  live/reused_locals.html.live.erb: 460c74d8d363c90aa37a31b7fc68e72f36e358b8bec3312fd3781f695bff2e48
   live/revocable.html.live.erb: 2ecaa42641f5ac63b0afd6586bffe6dee37f742d4748d2dc393c59b67a43ccef
   live/room.html.live.erb: 163e4e395644e36947000122f4f5c376770299dbed67da198fc8bf626e324dac
   live/row_forms.html.live.erb: eb5eaea4de520883b69a1014681ef5575ca4673c8d77132dc938309d1c778267
@@ -441,7 +469,28 @@ plain:
   live/sortable_item.html.live.erb: 187bef1d7d1c326fc025fc0ad23ccc0ee778b9af0ccc91c0c75f3717b552f6ba
   live/sortable_list.html.live.erb: 8c255ca3da055b0c6a541c9a059c1f2325b9606899e3a1751d6c909135b0e111
   live/stack_card.html.live.erb: f199f8ee602068e9f6c2ce12b027204030c9943b5328cffe506559985255da69
+  live/stream_feed.html.live.erb: c8fb6ee3fd58804e4e02480e9175c0578a5f8dc13f4d5be10f981ccb6cc35206
   live/stream_test.html.live.erb: ea0724e2ba8cfc3580d366eb47886a0ccb043acd0eef1d30d0b1b356f00c2ad8
+  live/streams/_identified_message.html.live.erb: e2dae35c11480c8d0641e6f224cea7e95e95bde1a67ae94829c5e68e40273b62
+  live/streams/_list.html.live.erb: ee8cf9b5bf77dc1f159ca6c1472f6f4ee8f6ed0c42c446bb07d7201e16fec3fc
+  live/streams/_message.html.live.erb: 205780dfc967ad50972c7ec231d191c25a47a3e5998a0dfccd5c08c1e9301b99
+  live/streams/_noted_list.html.live.erb: 79d0b49ad4f6269f4565dec772cd406a74d3765e41f537933a3d35c230eef9e4
+  live/streams/_shapes.html.live.erb: 58df09ee704158527cb7379cdd16d2c7401e0e3782a0157fe2dbee3d705bd923
+  live/streams/_titled_list.html.live.erb: f8ccd9fe8f0ece98a30b621e233b99f59de96c75b52a1f45981f0e9b63557446
+  live/streams/_two_roots.html.live.erb: f76a897e46f3ada16741a5b26fb00d578d4a10586cd72c296c06d4f308b3f9d6
+  live/streams/badged.html.live.erb: e7684d99bb35850be20bef5e493c1956dbd0f6570c8854fd968eeabe1583b475
+  live/streams/chat.html.live.erb: 196627e6d6714e3b33e2203ad56692731f258b602da56208923ccb57257905fb
+  live/streams/counted_inbox.html.live.erb: 9ca4f14f83f3555120c65d9c3cf220e2d81a33f68785e2df0ca9140c6be00e09
+  live/streams/event_feed.html.live.erb: 91243945d213d0d35c76c6310e05d70cc85f9fe6da2053d5564ab6c6462ec76b
+  live/streams/feed.html.live.erb: c8afe62ffe96788757b94b6a51e2be2d77bca16ca5ef93802dc4c3f4b2b3bdbe
+  live/streams/inbox.html.live.erb: bca8f5af1984cf8c1d6b63247e4c431741f887ec68ff9d176c4629ac4cd117fa
+  live/streams/lobby.html.live.erb: 155b2419f5d6287f58b7ce82b575e45a7fbadba89981361e9fbae91ec963b272
+  live/streams/noted.html.live.erb: 244a6020e56015b4231126d3de5e5626cd0b68d2fc9074a9c19fb202152a1110
+  live/streams/own_ids.html.live.erb: bdce23ab3b607f4913fff1c6c35190087c0669a8ea674bc8d7ebf3ef6855a1c2
+  live/streams/paged/empty.html.live.erb: f95ca3f55aa5725a4e640661d772cf35b46e0055cb786a0af5472bb61a182fce
+  live/streams/paged/list.html.live.erb: 28f6354da239f30db90c8bce9a060252e824ae8a9e83e12f03309e8f0e16124d
+  live/streams/room.html.live.erb: 50352c927648366fa19004b657dd5ff75c4e8f4fb22017a2306e4945337e097d
+  live/streams/wrong_ids.html.live.erb: ac2be9404f0815bed624d235b568e86a4c832c3362e8a0f41469f21d8fe7e050
   live/table_option.html.live.erb: 64205f87320fb74313f96f114ec45498c419bbad2712b5cd4fbe945be79f0fe7
   live/table_row.html.live.erb: 30421a1828817f1ebeb356ec4da41a4495d70488b85edfe9e47bd6ea2ac5224d
   live/table_rows.html.live.erb: 52cebd2b80ab1fa2a5c1fec8a02a1594468bd1db4bf7df83452eeac7aed167f4
@@ -452,6 +501,7 @@ plain:
   live/template_locals.html.live.erb: e6ea33dcdba74f7d86e9f3e6b1b8151d42cbf33ff8a82878fb11f8a92a567979
   live/theme_host.html.live.erb: ee381283950dbbb78de4f9ef2c8724c7a7726ee993ddbd5f577b75536c42cbe9
   live/theme_switch.html.live.erb: bf107bb71317bf1cf8b1db2aa2ce77ef6c9daacd57498c851e3ae7d0f5dfe6a2
+  live/ticker.html.live.erb: 3e5c14ddd8a97ba240b6a4165d2f1e00853094c30bdd61da61c3ef54c6cb7a12
   live/todo.html.live.erb: 7644aacd88c6a85ab7376fa51bc07d7d41282913100aa8ae537d984cc308cffd
   live/todo_list.html.live.erb: 3a54a8574219f2a95e422f42663b2bbb84e8c4ce16cff8f04dd7ead064787e7d
   live/toggle_host.html.live.erb: 66167548f708162b210bb98affa4b793e16ac9bfae9119fee8c9c215ebd2147a
@@ -464,6 +514,8 @@ plain:
   live/translated_child.html.live.erb: a46e4d10ad6f9e869beafaab37b35f1e3b02679e3993df1e20214e48cb958abc
   live/translated_compound/even.html.live.erb: d9d4e6cca3e095934834b1bb6df3a02303094b413727c7e79bddc47208b2580e
   live/translated_compound/odd.html.live.erb: 9b812921b1a377a548d10d8365db8155a2ca05c2dcbd6e3fccfa1def3c0e3385
+  live/unkeyed/_note_row.html.live.erb: 9f73217cc6a43d841501ff01efe7cd300aacbb8c04137f77c8a78798130a130c
+  live/unkeyed/_notes.html.live.erb: e86e297a44c17d8bbb8ca6101cb68e5669a0dd8ceafefb628f40538827fe201c
   live/unread_locals.html.live.erb: 1500acdbdfaa096e8691416b3da2491f1c21366e656d107be72fdd85523db299
   live/whoami.html.live.erb: 18198186ad226d5e4c1d6638c55088eb9c92983e5664943044480252b31f8c1f
   shared/_live_card.html.live.erb: 897e00c9f407e7ef18b3fb37e4a028e7a4b2a59ba96e409badd9a6f92cc97369

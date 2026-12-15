@@ -48,6 +48,13 @@ module LiveCable
           sources[code] = [files.index(file), line, lines]
         end
 
+        # @param from [String] Code that was located
+        # @param to [String] The code that replaced it
+        # @return [void]
+        def moved(from, to)
+          sources[to] = sources.delete(from) if !from.equal?(to) && sources.key?(from)
+        end
+
         # @param token [Array] A compiler token
         # @return [Array] The token, with its Ruby followed by its mark when it has one
         def mark(token)

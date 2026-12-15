@@ -29,6 +29,25 @@ turns a 0.7 page away.
   `stream`. A component's own method or reactive variable by one of these
   names replaces LiveCable's, but a view helper by one of them no longer
   answers a bare call in a `.live.erb` template. (gem)
+- LiveCable now requires Herb 0.11.3 or later, which `bundle update
+  live_cable` brings in. Two things a `.live.erb` template renders change,
+  both now matching Rails' own ERB: an opening tag written over several lines
+  keeps the indentation between its attributes, and `<%%` renders a literal
+  `<%` instead of raising.
+- Herb 0.11.3 can't parse a tag of its own that matches a hash pattern with
+  a typed value, such as `<% in { size: Integer => size } %>`, and the
+  template fails to compile with "undefined method 'value' for nil". Check
+  the type in a guard instead: `<% in { size: } if size.is_a?(Integer) %>`.
+  (gem)
+
+### Changed
+
+- **LiveCable couldn't be installed alongside a gem that needs Herb 0.11, such
+  as ReActionView.** (gem) It pinned Herb to 0.10. It now uses Herb 0.11.3,
+  which loads its engine separately, parses ERB comments as nodes of their own
+  and pads its generated code with line breaks; LiveCable handles all three,
+  so its compiled templates are the same apart from the two changes in the
+  Upgrading note.
 
 ### Added
 
