@@ -24,6 +24,20 @@ turns a 0.7 page away.
   place of a component that declares collection streams, because it would
   misapply the stream's row ops. The 0.8 client sends a protocol version when
   it subscribes; components without streams don't check it.
+- LiveCable now requires Herb 0.11.3 or later, which `bundle update
+  live_cable` brings in. Two things a `.live.erb` template renders change,
+  both now matching Rails' own ERB: an opening tag written over several lines
+  keeps the indentation between its attributes, and `<%%` renders a literal
+  `<%` instead of raising.
+
+### Changed
+
+- **LiveCable couldn't be installed alongside a gem that needs Herb 0.11, such
+  as ReActionView.** (gem) It pinned Herb to 0.10. It now uses Herb 0.11.3,
+  which loads its engine separately, parses ERB comments as nodes of their own
+  and pads its generated code with line breaks; LiveCable handles all three,
+  so its compiled templates are the same apart from the two changes in the
+  Upgrading note.
 
 ### Added
 

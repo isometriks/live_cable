@@ -864,7 +864,7 @@ Live::Profile.method_dependencies_analyzer.expanded_dependencies(:full_name)
 
 ### Herb Engine Required
 
-`.live.erb` templates use the Herb gem (an HTML + ERB Parser).
+`.live.erb` templates use the Herb gem (an HTML + ERB parser), version 0.11.3 or later, which installs with LiveCable.
 
 ### Static Analysis Limitations
 

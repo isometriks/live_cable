@@ -3,6 +3,7 @@
 require 'logger'
 require 'zeitwerk'
 require 'herb'
+require 'herb/engine'
 
 loader = Zeitwerk::Loader.for_gem
 loader.ignore("#{__dir__}/generators")

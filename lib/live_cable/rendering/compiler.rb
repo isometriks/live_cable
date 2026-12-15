@@ -480,9 +480,7 @@ module LiveCable
       # @param file [LiveCable::Rendering::LivePartials::PartialFile]
       # @return [Array<Herb::AST::Node>] The partial's top-level nodes, without comments
       def partial_body(file)
-        file.ast.children.reject do |child|
-          child.is_a?(Herb::AST::ERBContentNode) && child.tag_opening.value.start_with?('<%#')
-        end
+        file.ast.children.grep_v(Herb::AST::ERBCommentNode)
       end
 
       # After a live partial, Herb's whitespace rules see an output tag, not
@@ -501,6 +499,38 @@ module LiveCable
         return @last_trim_consumed_newline if tokens.length >= 2 && partial_end?(tokens[-2])
 
         super
+      end
+
+      # Herb pads code with newlines to keep generated lines on template
+      # lines; LineMap does that for parts, and padding would add parts.
+      #
+      # @return [void]
+      def keep_line_count(*, **); end
+
+      # @return [void]
+      def keep_span_line_count(*, **); end
+
+      # Herb chomps a trimmed statement's code by replacing its string, and
+      # marks find code by identity. The index is Herb's ivar.
+      #
+      # @param keep [Boolean]
+      # @return [void]
+      def settle_pending_trim_newline!(keep)
+        keeping_mark(@pending_trim_newline_index) { super }
+      end
+
+      # @return [void]
+      def drop_pending_trim_newline!
+        keeping_mark(@pending_trim_newline_index) { super }
+      end
+
+      # @param index [Integer, nil] The token Herb may replace the code of
+      # @yield Lets Herb replace it
+      # @return [void]
+      def keeping_mark(index)
+        before = tokens[index]&.at(1) if index
+        yield
+        marks&.moved(before, tokens[index][1]) if before
       end
 
       # @param token [Array, nil]
@@ -927,10 +957,9 @@ module LiveCable
       # @return [Array<Herb::AST::Node>] The children, without whitespace and comments
       def significant_children(children, code: false)
         Array(children).reject do |child|
-          child.is_a?(Herb::AST::WhitespaceNode) ||
+          child.is_a?(Herb::AST::WhitespaceNode) || child.is_a?(Herb::AST::ERBCommentNode) ||
             (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
-            (child.is_a?(Herb::AST::ERBContentNode) &&
-              (child.tag_opening.value.start_with?('<%#') || (code && !child.tag_opening.value.include?('='))))
+            (code && child.is_a?(Herb::AST::ERBContentNode) && !child.tag_opening.value.include?('='))
         end
       end
 
