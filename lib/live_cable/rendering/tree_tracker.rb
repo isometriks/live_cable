@@ -82,12 +82,16 @@ module LiveCable
       end
 
       # @param template [String]
-      # @param update [Hash] A stream's node, or its {"o" => ops} diff
+      # @param update [Hash] A stream's node, or its diff of row ops
       # @return [Hash{Integer=>Array<String>}] The statics of scopes the
       #   update uses that the client hasn't seen
       def statics_for(template, update)
         state = states.fetch(template)
-        values = update.key?('o') ? update['o'].filter_map { |op| op[2] if op[0] != 'd' }.flatten(1) : [update]
+        values = if update.key?(Tree::OPS)
+                   update[Tree::OPS].filter_map { |op| op[2] if op[0] != Tree::Op::DELETE }.flatten(1)
+                 else
+                   [update]
+                 end
 
         collect_statics(state, values, {})
       end

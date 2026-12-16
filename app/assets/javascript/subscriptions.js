@@ -21,13 +21,16 @@
 import { createConsumer } from "@rails/actioncable"
 import morphdom from "morphdom"
 import DOM from "@isometriks/live_cable/dom"
-import { applyPart, renderParts } from "@isometriks/live_cable/tree"
+import { applyPart, renderParts, STREAM } from "@isometriks/live_cable/tree"
 import { builtRows, heldContainer, heldStreams, nodeAt, patchRows, rowOpLoops } from "@isometriks/live_cable/rows"
 
 const consumer = createConsumer()
 
 // Sent on subscribe: 3 and up apply row ops the way collection streams need
 const PROTOCOL = 3
+
+// Keys of a _refresh frame
+const Frame = Object.freeze({ TEMPLATE: 'h', PARTS: 'p', STATICS: 's', CHILDREN: 'c' })
 
 const CHILD_PLACEHOLDER = /<LiveCable child-live-id="([^"]+)"><\/LiveCable>/g
 const CHILD_COMMENT = /^live-cable-child (.+)$/
@@ -91,7 +94,7 @@ function rowsPlaceChildren(loops, children, statics) {
  */
 function resultHTML(result) {
   try {
-    return renderParts(result['p'], result['s'] ?? {})
+    return renderParts(result[Frame.PARTS], result[Frame.STATICS] ?? {})
   } catch {
     return ''
   }
@@ -883,11 +886,11 @@ class ComponentState {
 
     // Store initial render data
     if (refreshData) {
-      const [template, parts] = [refreshData['h'], refreshData['p']]
+      const [template, parts] = [refreshData[Frame.TEMPLATE], refreshData[Frame.PARTS]]
       const tid = template || 'default'
       this.#lastTemplate = tid
       this.#partsByTemplate[tid] = parts
-      this.#mergeStatics(tid, refreshData['s'])
+      this.#mergeStatics(tid, refreshData[Frame.STATICS])
     }
   }
 
@@ -956,10 +959,10 @@ class ComponentState {
    * @returns {Array<{path: number[], before: Object, ops: Array|null, around: string[]}>}
    */
   heldStreams(refresh) {
-    const tid = refresh?.['h'] || this.#lastTemplate
+    const tid = refresh?.[Frame.TEMPLATE] || this.#lastTemplate
     const stored = this.#partsByTemplate[tid]
 
-    return stored && tid === this.#lastTemplate ? heldStreams(stored, refresh?.['p'] ?? null, this.statics) : []
+    return stored && tid === this.#lastTemplate ? heldStreams(stored, refresh?.[Frame.PARTS] ?? null, this.statics) : []
   }
 
   /**
@@ -978,16 +981,16 @@ class ComponentState {
    *   loops it changed, or null, having applied nothing, for any other refresh
    */
   applyRowOps(refresh) {
-    const tid = refresh['h'] || this.#lastTemplate || 'default'
+    const tid = refresh[Frame.TEMPLATE] || this.#lastTemplate || 'default'
     const stored = this.#partsByTemplate[tid]
 
     if (tid !== this.#lastTemplate || !stored) {
       return null
     }
 
-    const statics = { ...this.statics, ...refresh['s'] }
-    const found = rowOpLoops(stored, refresh['p'], statics)
-    const loops = found && rowsPlaceChildren(found, refresh['c'] ?? {}, statics) ? found : null
+    const statics = { ...this.statics, ...refresh[Frame.STATICS] }
+    const found = rowOpLoops(stored, refresh[Frame.PARTS], statics)
+    const loops = found && rowsPlaceChildren(found, refresh[Frame.CHILDREN] ?? {}, statics) ? found : null
 
     if (loops) {
       this.#apply(refresh)
@@ -1010,12 +1013,12 @@ class ComponentState {
    */
   #apply(refresh) {
     this.#renderCount++
-    const [template, parts] = [refresh['h'], refresh['p']]
+    const [template, parts] = [refresh[Frame.TEMPLATE], refresh[Frame.PARTS]]
 
     // Use a default template ID for backward compatibility
     const tid = template || this.#lastTemplate || 'default'
     this.#lastTemplate = tid
-    this.#mergeStatics(tid, refresh['s'])
+    this.#mergeStatics(tid, refresh[Frame.STATICS])
 
     // First render for this template
     if (!this.#partsByTemplate[tid]) {
@@ -1626,7 +1629,7 @@ class Subscription {
 
     const rootElement = this.#controller.element
     const stillLoading = this.#controller.isLoading
-    const childResults = refresh?.c || {}
+    const childResults = refresh?.[Frame.CHILDREN] || {}
     const sentValues = this.#sentValues
     const stale = new Set()
     const morphing = {
@@ -1714,7 +1717,7 @@ class Subscription {
       const container = heldContainer(rootElement, stream.before)
 
       if (container && this.#syncedStreams.get(container) === stream.before) {
-        kept.set(stream.before.st, { ...stream, container })
+        kept.set(stream.before[STREAM], { ...stream, container })
       }
     }
 
@@ -1995,7 +1998,9 @@ class Subscription {
    * @returns {HTMLElement}
    * @private
    */
-  #buildRefreshDOM(refresh, keep = true, answered = new Set(), childResults = refresh?.c || {}, skip = undefined) {
+  #buildRefreshDOM(
+    refresh, keep = true, answered = new Set(), childResults = refresh?.[Frame.CHILDREN] || {}, skip = undefined,
+  ) {
     const rootNode = this.#componentState.createRefresh(refresh, skip)
     noteShown(rootNode, this.#componentState)
     this.#keptChildren = []
@@ -2127,7 +2132,7 @@ class Subscription {
       return document.createTextNode('')
     }
 
-    const html = renderParts(childResult['p'], childResult['s'] ?? {})
+    const html = renderParts(childResult[Frame.PARTS], childResult[Frame.STATICS] ?? {})
 
     return createDOMFromHTML(html)
   }
