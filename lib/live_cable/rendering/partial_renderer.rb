@@ -70,14 +70,14 @@ module LiveCable
       # @yieldparam stream [Streams::Stream]
       # @yieldreturn [Boolean] whether the client holds the stream
       # @return [Array<Array(Streams::Stream, Hash)>] A whole node after a
-      #   reset, otherwise an {"o" => ops} diff
+      #   reset, otherwise a diff of row ops under Tree::OPS
       def render_held_streams
         self.class.streams.each_value.filter_map do |meta|
           stream = component.live_stream(meta.name)
           next unless (stream.ops? || stream.reset?) && yield(meta)
 
           update = within_template do
-            stream.reset? ? full_stream(stream, meta, fold: true) : { 'o' => render_stream_ops(stream, meta) }
+            stream.reset? ? full_stream(stream, meta, fold: true) : { Tree::OPS => render_stream_ops(stream, meta) }
           end
 
           [meta, update]
@@ -288,7 +288,7 @@ module LiveCable
       # @return [Array<Array>] The queued ops, taken, with each row rendered to its values
       def render_stream_ops(stream, meta)
         stream.take.map do |type, key, row|
-          type == 'd' ? [type, key] : [type, key, render_stream_row(stream, meta, row, key)]
+          type == Tree::Op::DELETE ? [type, key] : [type, key, render_stream_row(stream, meta, row, key)]
         end
       end
 

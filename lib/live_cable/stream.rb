@@ -6,7 +6,7 @@ module LiveCable
   # from its initial lambda. It never keeps rows between renders.
   class Stream
     MAX_PENDING = 1_000
-    POSITIONS = { end: 'a', start: 'p' }.freeze
+    POSITIONS = { end: Rendering::Tree::Op::APPEND, start: Rendering::Tree::Op::PREPEND }.freeze
 
     # What `stream` declares on the component class
     Declaration = Data.define(:name, :initial, :dom_id, :limit, :keep) do
@@ -51,13 +51,13 @@ module LiveCable
     # @param row [Object]
     # @return [nil]
     def update(row)
-      push(['u', key_for(row), row])
+      push([Rendering::Tree::Op::UPDATE, key_for(row), row])
     end
 
     # @param row_or_key [Object, String] a String is the row's key
     # @return [nil]
     def delete(row_or_key)
-      push(['d', row_or_key.is_a?(String) ? check_key(row_or_key) : key_for(row_or_key)])
+      push([Rendering::Tree::Op::DELETE, row_or_key.is_a?(String) ? check_key(row_or_key) : key_for(row_or_key)])
     end
 
     # @return [nil]

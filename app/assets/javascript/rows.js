@@ -21,9 +21,11 @@
  * before it changes anything, and the caller morphs as usual.
  */
 
-import { applyPart, keyChanges, renderNode } from "@isometriks/live_cable/tree"
+import {
+  applyPart, keyChanges, renderNode, Op, KEY_ID, KEYS, OPS, ROWS, SCOPE, STREAM, VALUES,
+} from "@isometriks/live_cable/tree"
 
-const INSERTS = new Set(['a', 'p', 'i'])
+const INSERTS = new Set([Op.APPEND, Op.PREPEND, Op.INSERT])
 
 /**
  * The keyed loops a refresh changes, when row ops are all it carries. A part
@@ -63,24 +65,25 @@ export function heldStreams(stored, parts, statics) {
   const streams = []
 
   const walk = (node, update, path, around) => {
-    if (!isNode(node) || node.t === null || node.t === undefined || (update != null && (!isNode(update) || 't' in update))) {
+    if (!isNode(node) || node[SCOPE] === null || node[SCOPE] === undefined ||
+        (update != null && (!isNode(update) || SCOPE in update))) {
       return
     }
 
-    if (Array.isArray(node.r)) {
-      const opsOnly = update == null || (Array.isArray(update.o) && Object.keys(update).length === 1)
+    if (Array.isArray(node[ROWS])) {
+      const opsOnly = update == null || (Array.isArray(update[OPS]) && Object.keys(update).length === 1)
 
-      if (node.st !== undefined && node.k && opsOnly) {
-        streams.push({ path, before: node, ops: update?.o ?? null, around })
+      if (node[STREAM] !== undefined && node[KEYS] && opsOnly) {
+        streams.push({ path, before: node, ops: update?.[OPS] ?? null, around })
       }
 
       return
     }
 
-    const template = statics[node.t] ?? []
+    const template = statics[node[SCOPE]] ?? []
 
-    node.d.forEach((value, index) =>
-      walk(value, update?.d?.[index], [...path, index], [template[index] ?? '', template[index + 1] ?? '']))
+    node[VALUES].forEach((value, index) =>
+      walk(value, update?.[VALUES]?.[index], [...path, index], [template[index] ?? '', template[index + 1] ?? '']))
   }
 
   stored.forEach((part, index) => {
@@ -100,9 +103,9 @@ export function heldStreams(stored, parts, statics) {
  * @returns {Element|null}
  */
 export function heldContainer(root, node) {
-  const container = streamContainer(root, node.st)
+  const container = streamContainer(root, node[STREAM])
 
-  return container && !blocked(root, container) && container.childElementCount === node.k.length ? container : null
+  return container && !blocked(root, container) && container.childElementCount === node[KEYS].length ? container : null
 }
 
 /**
@@ -111,7 +114,7 @@ export function heldContainer(root, node) {
  * @returns {Object} The node at the path
  */
 export function nodeAt(parts, [index, ...rest]) {
-  return rest.reduce((node, value) => node.d[value], parts[index])
+  return rest.reduce((node, value) => node[VALUES][value], parts[index])
 }
 
 /**
@@ -119,23 +122,23 @@ export function nodeAt(parts, [index, ...rest]) {
  * and starts with the whitespace its container holds around the rows.
  */
 function collect(node, update, path, loops, statics, around) {
-  if (!isNode(node) || !isNode(update) || 't' in update) {
+  if (!isNode(node) || !isNode(update) || SCOPE in update) {
     return false
   }
 
-  if (Array.isArray(node.r)) {
-    if (!node.k || !Array.isArray(update.o) || Object.keys(update).length !== 1) {
+  if (Array.isArray(node[ROWS])) {
+    if (!node[KEYS] || !Array.isArray(update[OPS]) || Object.keys(update).length !== 1) {
       return false
     }
 
-    loops.push({ path, before: node, ops: update.o, around })
+    loops.push({ path, before: node, ops: update[OPS], around })
     return true
   }
 
-  const template = statics[node.t] ?? []
+  const template = statics[node[SCOPE]] ?? []
 
-  return Object.entries(update.d ?? {}).every(([index, change]) =>
-    collect(node.d[Number(index)], change, [...path, Number(index)], loops, statics,
+  return Object.entries(update[VALUES] ?? {}).every(([index, change]) =>
+    collect(node[VALUES][Number(index)], change, [...path, Number(index)], loops, statics,
       [template[Number(index)] ?? '', template[Number(index) + 1] ?? '']))
 }
 
@@ -155,12 +158,13 @@ export function builtRows(loops, statics) {
   const html = []
 
   for (const { before, ops } of loops) {
-    const after = applyPart(before, { o: ops })
-    const rows = new Map(after.k.map((key, index) => [key, after.r[index]]))
+    const after = applyPart(before, { [OPS]: ops })
+    const rows = new Map(after[KEYS].map((key, index) => [key, after[ROWS][index]]))
 
-    for (const key of new Set(ops.filter(([code]) => INSERTS.has(code) || code === 'u').map(([, key]) => key))) {
+    for (const key of new Set(ops.filter(([code]) => INSERTS.has(code) || code === Op.UPDATE).map(([, key]) => key))) {
       if (rows.has(key)) {
-        html.push(renderNode({ t: before.t, ik: before.ik, k: [key], r: [rows.get(key)] }, statics))
+        const oneRow = { [SCOPE]: before[SCOPE], [KEY_ID]: before[KEY_ID], [KEYS]: [key], [ROWS]: [rows.get(key)] }
+        html.push(renderNode(oneRow, statics))
       }
     }
   }
@@ -190,7 +194,7 @@ export function patchRows(root, loops, statics, { buildRow, morphRow, rendered =
   const streams = []
 
   for (const loop of loops) {
-    if (loop.before.st !== undefined) {
+    if (loop.before[STREAM] !== undefined) {
       const plan = planStream(root, loop, statics, buildRow)
 
       if (!plan) {
@@ -201,9 +205,9 @@ export function patchRows(root, loops, statics, { buildRow, morphRow, rendered =
       continue
     }
 
-    const template = statics[loop.before.t]
+    const template = statics[loop.before[SCOPE]]
     const byChild = template && rowsAreChildren(template)
-    const elements = template && locateRun(root, loop.before.k, byChild)
+    const elements = template && locateRun(root, loop.before[KEYS], byChild)
 
     if (!elements) {
       return false
@@ -253,7 +257,7 @@ function leavingRows(located) {
   const leaving = new Map()
 
   for (const { loop, elements, departing } of located) {
-    const kept = new Set(loop.after.k)
+    const kept = new Set(loop.after[KEYS])
 
     for (const [key, element] of elements) {
       if (!kept.has(key)) {
@@ -266,18 +270,18 @@ function leavingRows(located) {
 }
 
 function planLoop({ loop: { before, after, ops }, template, byChild, elements, departing }, statics, buildRow, leaving, rendered) {
-  const rows = new Map(after.k.map((key, index) => [key, after.r[index]]))
+  const rows = new Map(after[KEYS].map((key, index) => [key, after[ROWS][index]]))
   const changed = new Set()
   const placed = new Set()
 
   for (const [code, key, ...args] of ops) {
-    if (INSERTS.has(code) || code === 'u') {
+    if (INSERTS.has(code) || code === Op.UPDATE) {
       changed.add(key)
     }
 
-    if (INSERTS.has(code) || code === 'm') {
+    if (INSERTS.has(code) || code === Op.MOVE) {
       placed.add(key)
-    } else if (code === 's') {
+    } else if (code === Op.SORT) {
       [key, ...args].forEach(sorted => placed.add(sorted))
     }
   }
@@ -296,7 +300,7 @@ function planLoop({ loop: { before, after, ops }, template, byChild, elements, d
     let element = null
 
     if (!moves || !byChild || rendered(key)) {
-      element = buildRow(renderNode({ t: before.t, r: [rows.get(key)] }, statics).trim(), namespace)
+      element = buildRow(renderNode({ [SCOPE]: before[SCOPE], [ROWS]: [rows.get(key)] }, statics).trim(), namespace)
 
       if (!(element instanceof Element) || element.namespaceURI !== namespace || rowKey(element, byChild) !== key) {
         return null
@@ -319,7 +323,7 @@ function planLoop({ loop: { before, after, ops }, template, byChild, elements, d
     departing,
     built,
     placed,
-    keys: after.k,
+    keys: after[KEYS],
     lead: template[0].match(/^\s*/)[0],
     trail: template[template.length - 1].match(/\s*$/)[0],
   }
@@ -370,19 +374,19 @@ function locateRun(root, keys, byChild) {
  * only the whitespace the template puts around the rows.
  */
 function planStream(root, { before, after, ops, around: [opening, closing] }, statics, buildRow) {
-  const container = streamContainer(root, before.st)
-  const template = statics[before.t]
+  const container = streamContainer(root, before[STREAM])
+  const template = statics[before[SCOPE]]
   const lead = opening.match(/\s*$/)[0]
 
-  if (!container || !template || blocked(root, container) || container.childElementCount !== before.k.length ||
+  if (!container || !template || blocked(root, container) || container.childElementCount !== before[KEYS].length ||
       /^\s/.test(template[0]) || /\s$/.test(template[template.length - 1]) ||
-      (before.k.length === 0 && container.textContent !== lead + closing.match(/^\s*/)[0])) {
+      (before[KEYS].length === 0 && container.textContent !== lead + closing.match(/^\s*/)[0])) {
     return null
   }
 
   const find = rowFinder(container)
   const inserted = new Set(ops.filter(([code]) => INSERTS.has(code)).map(([, key]) => key))
-  const changed = new Set([...inserted, ...ops.filter(([code]) => code === 'u').map(([, key]) => key)])
+  const changed = new Set([...inserted, ...ops.filter(([code]) => code === Op.UPDATE).map(([, key]) => key)])
   const { gone, held, touched } = streamChanges(before, after, changed)
   const removed = gone.map(find)
   const morphs = []
@@ -390,8 +394,9 @@ function planStream(root, { before, after, ops, around: [opening, closing] }, st
   const anchors = new Map()
 
   for (const index of touched) {
-    const key = after.k[index]
-    const element = buildRow(renderNode({ t: before.t, ik: before.ik, k: [key], r: [after.r[index]] }, statics), container.namespaceURI)
+    const key = after[KEYS][index]
+    const oneRow = { [SCOPE]: before[SCOPE], [KEY_ID]: before[KEY_ID], [KEYS]: [key], [ROWS]: [after[ROWS][index]] }
+    const element = buildRow(renderNode(oneRow, statics), container.namespaceURI)
 
     if (!(element instanceof Element) || rowKey(element) !== key) {
       return null
@@ -402,7 +407,7 @@ function planStream(root, { before, after, ops, around: [opening, closing] }, st
     }
 
     if (!held(key) || inserted.has(key)) {
-      const previous = index > 0 ? after.k[index - 1] : null
+      const previous = index > 0 ? after[KEYS][index - 1] : null
 
       if (previous !== null && held(previous)) {
         anchors.set(previous, find(previous))
@@ -429,23 +434,23 @@ function streamChanges(before, after, changed) {
   const record = keyChanges(before, after)
 
   if (!record) {
-    const held = new Set(before.k)
-    const kept = new Set(after.k)
+    const held = new Set(before[KEYS])
+    const kept = new Set(after[KEYS])
     const touched = []
 
-    after.k.forEach((key, index) => {
+    after[KEYS].forEach((key, index) => {
       if (!held.has(key) || changed.has(key)) {
         touched.push(index)
       }
     })
 
-    return { gone: before.k.filter(key => !kept.has(key)), held: key => held.has(key), touched }
+    return { gone: before[KEYS].filter(key => !kept.has(key)), held: key => held.has(key), touched }
   }
 
   const { added, removed, keys } = record
   const named = [...new Set([...added, ...changed])].filter(key => keys.has(key))
-  const positions = named.length > 32 ? new Map(after.k.map((key, index) => [key, index])) : null
-  const touched = named.map(key => positions ? positions.get(key) : after.k.indexOf(key)).sort((a, b) => a - b)
+  const positions = named.length > 32 ? new Map(after[KEYS].map((key, index) => [key, index])) : null
+  const touched = named.map(key => positions ? positions.get(key) : after[KEYS].indexOf(key)).sort((a, b) => a - b)
 
   return { gone: [...removed], held: key => !added.has(key), touched }
 }
