@@ -66,7 +66,7 @@ module LiveCable
             events = flush_events
             data = { _refresh: result.as_json, _reply: live_connection&.take_reply(self, rendering: true) }
             data[:_subscribed] = true if subscribed
-            live_connection&.carried(data[:_refresh][:c])
+            live_connection&.carried(data[:_refresh][LiveCable::Rendering::RenderResult::CHILDREN])
 
             # Events ride along with the render so the client can fire them
             # after the DOM has been morphed

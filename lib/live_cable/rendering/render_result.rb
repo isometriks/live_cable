@@ -6,6 +6,12 @@ module LiveCable
       TEMPLATE_HASHES = Concurrent::Map.new
       private_constant :TEMPLATE_HASHES
 
+      # Keys of a _refresh frame
+      TEMPLATE = :h
+      PARTS = :p
+      STATICS = :s
+      CHILDREN = :c
+
       # @return [String]
       attr_reader :live_id
 
@@ -22,7 +28,7 @@ module LiveCable
       attr_reader :statics
 
       # @param template_path [String]
-      # @return [String] What a render of the template sends as h
+      # @return [String] What a render of the template sends as TEMPLATE
       def self.template_hash(template_path)
         TEMPLATE_HASHES.compute_if_absent(template_path) do
           Digest::SHA256.hexdigest(template_path)[0..11].freeze
@@ -52,10 +58,10 @@ module LiveCable
 
       def as_json
         {
-          h: template_hash,
-          p: parts,
-          s: statics.as_json,
-          c: child_results.reject { |_k, v| v.empty? }.as_json,
+          TEMPLATE => template_hash,
+          PARTS => parts,
+          STATICS => statics.as_json,
+          CHILDREN => child_results.reject { |_k, v| v.empty? }.as_json,
         }.compact_blank
       end
     end

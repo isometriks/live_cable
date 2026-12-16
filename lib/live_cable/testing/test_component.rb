@@ -152,12 +152,16 @@ module LiveCable
 
         broadcasts(:_refresh).flat_map do |broadcast|
           refresh = broadcast[:_refresh].as_json
-          next [] unless refresh['h'] == template_hash
+          next [] unless refresh[Rendering::RenderResult::TEMPLATE.name] == template_hash
 
-          update = update_at(refresh['p']&.[](stream.part), stream.path)
+          update = update_at(refresh[Rendering::RenderResult::PARTS.name]&.[](stream.part), stream.path)
           next [] unless update.is_a?(Hash)
 
-          update.key?('t') ? [['reset', update['k']]] : update.fetch('o', [])
+          if update.key?(Rendering::Tree::SCOPE)
+            [['reset', update[Rendering::Tree::KEYS]]]
+          else
+            update.fetch(Rendering::Tree::OPS, [])
+          end
         end
       end
 
@@ -213,7 +217,11 @@ module LiveCable
         path.reduce(update) do |value, (scope, index)|
           break unless value.is_a?(Hash)
 
-          value.key?('t') ? Rendering::Tree.node_at(value, [[scope, index]]) : value.dig('d', index.to_s)
+          if value.key?(Rendering::Tree::SCOPE)
+            Rendering::Tree.node_at(value, [[scope, index]])
+          else
+            value.dig(Rendering::Tree::VALUES, index.to_s)
+          end
         end
       end
 

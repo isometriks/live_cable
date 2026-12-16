@@ -7,12 +7,12 @@ module LiveCable
     # all parts, subsequent refreshes carry only the changed parts (nil
     # means unchanged), and child components arrive as separate results
     # referenced by <LiveCable child-live-id="..."> placeholders. Results for
-    # children at every depth arrive in the root's c, so the whole tree
-    # shares one set of child states.
+    # children at every depth arrive in the root's CHILDREN (c), so the whole
+    # tree shares one set of child states.
     #
     # A control block's part is a node or a diff against the node already
     # held (see LiveCable::Rendering::Tree), rendered with the statics that
-    # arrive in s.
+    # arrive in STATICS (s).
     class RenderState
       CHILD_PLACEHOLDER = %r{<LiveCable child-live-id="(?<live_id>[^"]+)"></LiveCable>}
 
@@ -30,11 +30,11 @@ module LiveCable
       def apply(refresh)
         refresh = refresh.as_json # Normalize symbol/string keys
 
-        template = refresh['h'] || @last_template || 'default'
+        template = refresh[Rendering::RenderResult::TEMPLATE.name] || @last_template || 'default'
         @last_template = template
 
-        parts = refresh['p'] || []
-        statics_by_template[template].merge!(refresh['s'] || {})
+        parts = refresh[Rendering::RenderResult::PARTS.name] || []
+        statics_by_template[template].merge!(refresh[Rendering::RenderResult::STATICS.name] || {})
 
         if @parts_by_template.key?(template)
           stored = parts_by_template[template]
@@ -46,7 +46,7 @@ module LiveCable
           @parts_by_template[template] = parts.dup
         end
 
-        (refresh['c'] || {}).each do |live_id, child_refresh|
+        (refresh[Rendering::RenderResult::CHILDREN.name] || {}).each do |live_id, child_refresh|
           registry.state(live_id).apply(child_refresh)
         end
       end
@@ -65,7 +65,7 @@ module LiveCable
       #   none when it isn't shown
       def stream_keys(template_hash, stream)
         node = Rendering::Tree.node_at(parts_by_template[template_hash]&.[](stream.part), stream.path)
-        node.is_a?(Hash) && node['st'] == stream.name.to_s ? node['k'] : []
+        node.is_a?(Hash) && node[Rendering::Tree::STREAM] == stream.name.to_s ? node[Rendering::Tree::KEYS] : []
       end
 
       # @return [String] The reconstructed HTML with child placeholders resolved

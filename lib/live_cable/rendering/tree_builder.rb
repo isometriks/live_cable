@@ -183,7 +183,7 @@ module LiveCable
         case op
         when :cond_open
           var = next_var
-          src << "#{var} = { 't' => nil }\n"
+          src << "#{var} = { '#{Tree::SCOPE}' => nil }\n"
           stack << Conditional.new(var)
         when :branch
           close_scope if stack.last.is_a?(Scope)
@@ -230,7 +230,7 @@ module LiveCable
         stack.pop
 
         node = next_var
-        src << "#{node} = { 't' => #{scope.id}, 'd' => #{scope.var} }\n"
+        src << "#{node} = { '#{Tree::SCOPE}' => #{scope.id}, '#{Tree::VALUES}' => #{scope.var} }\n"
         finish(node)
       end
 
@@ -243,7 +243,8 @@ module LiveCable
           close_partial
         when :branch
           scope = open_scope(args[0])
-          src << "#{scope.var} = []; #{stack[-2].var} = { 't' => #{scope.id}, 'd' => #{scope.var} }\n"
+          src << "#{scope.var} = []; "
+          src << "#{stack[-2].var} = { '#{Tree::SCOPE}' => #{scope.id}, '#{Tree::VALUES}' => #{scope.var} }\n"
         when :cond_close
           conditional = stack.pop
           unsupported!('end without a conditional') unless conditional.is_a?(Conditional)
@@ -258,12 +259,13 @@ module LiveCable
           unsupported!('end without a loop') unless loop_frame.is_a?(Loop)
 
           node = next_var
-          src << "#{node} = { 't' => #{loop_frame.id}, 'r' => #{loop_frame.rows} }\n"
+          src << "#{node} = { '#{Tree::SCOPE}' => #{loop_frame.id}, '#{Tree::ROWS}' => #{loop_frame.rows} }\n"
 
           if loop_frame.keys
             # Keys that repeat cannot tell rows apart, so such a loop is sent
             # as an unkeyed one and its rows are matched by position.
-            src << "#{node}['k'] = #{loop_frame.keys} if #{loop_frame.keys}.uniq.length == #{loop_frame.keys}.length\n"
+            keys = loop_frame.keys
+            src << "#{node}['#{Tree::KEYS}'] = #{keys} if #{keys}.uniq.length == #{keys}.length\n"
           end
           # A loop with fields has already warned
           src << loop_frame.unkeyed.row_check(loop_frame.rows) if loop_frame.unkeyed && !loop_frame.unkeyed.fields?
