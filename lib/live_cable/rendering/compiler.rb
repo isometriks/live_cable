@@ -36,6 +36,27 @@ module LiveCable
       KEY_ATTRIBUTES = %w[live-key id].freeze
       OPAQUE_MARKERS = %i[opaque_open opaque_close].freeze
 
+      # A block around the point being compiled that a stream can't sit in:
+      # a loop, a stream's row, or a construct rendered to one HTML string.
+      # A loop without row keys carries its UnkeyedLoop while warnings are on.
+      Enclosing = Struct.new(:kind, :label, :location, :unkeyed)
+
+      LITERAL_COLLECTIONS = [Prism::ArrayNode, Prism::HashNode, Prism::RangeNode, Prism::AssocNode].freeze
+      LITERAL_NODES = [
+        Prism::StringNode, Prism::SymbolNode, Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode,
+        Prism::NilNode
+      ].freeze
+
+      # An input of these types holds nothing the user set
+      STATELESS_INPUT_TYPES = %w[hidden submit button reset image].freeze
+
+      # Where the browser's parser would move rows out of their container
+      STREAM_CONTAINER_TAGS = {
+        'table' => 'the browser moves rows out of a <table>: put live-stream on its <tbody>',
+        'p' => 'a <p> can only hold inline content: use a <div>',
+      }.freeze
+      FOREIGN_TAGS = %w[svg math].freeze
+
       # @param engine [LiveCable::Rendering::Renderer]
       # @param options [Hash] Herb's compiler options
       # @param structured [Boolean] Whether top-level control blocks compile
@@ -52,7 +73,11 @@ module LiveCable
         @live_partials = live_partials
         @marks = marks
         @file = file
-        @opaque_depth = 0
+        @enclosing = []
+        @stream_sites = {}
+        @stream_containers = {}.compare_by_identity
+        @row_root = nil
+        @unsupported = nil
         @next_tag = nil
         @scope_count = 0
         @in_subsequent = false
@@ -64,9 +89,11 @@ module LiveCable
       # @return [void]
       def visit_erb_content_node(node)
         start = tokens.length
+        Streams::EnumerationCheck.check!(node.content.value, location(node)) if node.content
         site = live_partials&.site_for(node)
         site ? inline_partial(node, site) : super
         locate(node, start)
+        note_field if !site && output_tag?(node) && UnkeyedLoop.field_helper?(node.content.value)
       end
 
       # Sentinel tokens carry a "\n" value so herb's whitespace helpers
@@ -77,7 +104,10 @@ module LiveCable
       # @yield Visits the node's body, inside its tags
       # @return [void]
       def visit_erb_control_node(node, &block)
-        live_partials&.check!(node) if node.content
+        if node.content
+          live_partials&.check!(node)
+          Streams::EnumerationCheck.check!(node.content.value, location(node)) unless node.is_a?(Herb::AST::ERBBlockNode)
+        end
         tag = next_tag
         self.next_tag = nil
 
@@ -95,9 +125,12 @@ module LiveCable
       # @return [void]
       def visit_erb_block_node(node)
         live_partials&.check!(node)
+        Streams::EnumerationCheck.check!(node.content.value, location(node))
         start = tokens.length
 
-        if !structuring?
+        if (call = Streams::Call.parse(node, location(node)))
+          visit_stream(node, call)
+        elsif !structuring?
           wrap_block { super }
         elsif iteration?(node)
           wrap_block do
@@ -105,11 +138,36 @@ module LiveCable
           end
         else
           wrap_block(:opaque) do
-            opaque { super }
+            enclosed(:helper, construct_label(node), node) { super }
           end
         end
 
         locate(node, start, node.end_node)
+      end
+
+      # @param node [Herb::AST::HTMLElementNode]
+      # @return [void]
+      def visit_html_element_node(node)
+        check_stream_container(node)
+        note_field if field_element?(node)
+        super
+      end
+
+      # A stream row's root element gets the row's key as its id, first
+      #
+      # @param node [Herb::AST::HTMLOpenTagNode]
+      # @return [void]
+      def visit_html_open_tag_node(node)
+        return super unless row_root.equal?(node)
+
+        self.row_root = nil
+        add_text(node.tag_opening&.value || '<')
+        add_text(node.tag_name.value)
+        add_text(' id="')
+        add_expression_with_escaping(Streams::KEY, should_escape_output?('<%='))
+        add_text('"')
+        visit_all(node.children)
+        add_text(node.tag_closing&.value || '>')
       end
 
       # @param node [Herb::AST::ERBIfNode]
@@ -212,7 +270,7 @@ module LiveCable
         return super unless structuring?
 
         start = tokens.length
-        opaque { super }
+        enclosed(:begin, 'begin', node) { super }
         mark_opaque(start)
       end
 
@@ -294,8 +352,29 @@ module LiveCable
 
       protected
 
-      # @return [Integer] How many opaque constructs enclose the node being visited
-      attr_accessor :opaque_depth
+      # A live partial's compiler sits where its render does. The element
+      # stack is Herb's own ivar, which has no writer.
+      #
+      # @param parent [Compiler] The compiler of the file that renders the partial
+      # @param enclosing [Array<Enclosing>] The constructs around the render
+      # @return [void]
+      def enter(parent, enclosing)
+        self.enclosing = enclosing
+        self.stream_sites = parent.stream_sites
+        self.row_root = parent.row_root
+        @element_stack = parent.element_stack.dup
+      end
+
+      # @return [Hash{Symbol=>String}] Where each stream is rendered, file:line,
+      #   shared with the template's other compilers
+      attr_accessor :stream_sites
+
+      # @return [Herb::AST::HTMLOpenTagNode, nil] The open tag of the stream
+      #   row being compiled, until its key is put in
+      attr_accessor :row_root
+
+      # @return [Array<String>] The names of the open elements (Herb's ivar)
+      attr_reader :element_stack
 
       # @return [Integer] The scope ids handed out so far, unique across the
       #   template and every partial in it
@@ -331,9 +410,20 @@ module LiveCable
       # @return [Boolean] Whether a part with output came before
       attr_accessor :output_seen
 
-      # @return [Array(String, Hash{Integer=>Array<String>}), nil] The tree
-      #   the last structured block built
+      # @return [Array(String, Hash{Integer=>Array<String>}, Hash{Symbol=>Hash}), nil]
+      #   The tree the last structured block built
       attr_accessor :built_tree
+
+      # @return [Array<Enclosing>] The loops, rows and opaque constructs around
+      #   the node being visited
+      attr_accessor :enclosing
+
+      # @return [Hash{Herb::AST::ERBBlockNode=>Herb::AST::HTMLElementNode}]
+      #   Each stream call whose container has been checked, until it is visited
+      attr_reader :stream_containers
+
+      # @return [String, nil] Why the last block couldn't be built as a tree
+      attr_accessor :unsupported
 
       # Copies a live partial's tokens in place of the <%= render %> tag, inside
       # a block that yields once (see LivePartials). The partial compiles on its
@@ -354,11 +444,13 @@ module LiveCable
           @last_trim_consumed_newline = false
         end
 
-        opening, closing = partial_structure(site)
+        opening, closing, unkeyed = partial_structure(node, site)
 
         nested = self.class.new(engine, { escape: }, structured:, live_partials: live_partials.nested(site.file),
           marks:, file: site.file.template.identifier)
-        nested.opaque_depth = opaque_depth
+        nested_enclosing = enclosing
+        nested_enclosing += [Enclosing.new(:loop, 'render collection:', location(node), unkeyed)] if site.collection?
+        nested.enter(self, nested_enclosing)
         nested.scope_count = scope_count
         site.file.ast.accept(nested)
         self.scope_count = nested.scope_count
@@ -373,26 +465,27 @@ module LiveCable
         @trim_next_whitespace = true if right_trim?(node)
       end
 
+      # @param node [Herb::AST::ERBContentNode] The <%= render %> tag
       # @param site [LiveCable::Rendering::LivePartials::Site]
-      # @return [Array(Structure, Structure), nil] The tags for the partial's
-      #   opening and closing code, or nil when not structuring
-      def partial_structure(site)
+      # @return [Array(Structure, Structure, UnkeyedLoop), nil] The tags for the partial's
+      #   opening and closing code, and a collection's UnkeyedLoop, or nil when not structuring
+      def partial_structure(node, site)
         return unless structuring?
 
         if site.collection?
-          key = key_code_for(partial_body(site.file), [site.as])
-          [Structure.new([[:loop_open, next_scope_id, key]]), Structure.new([[:loop_close]])]
+          body = partial_body(site.file)
+          key = key_code_for(body, [site.as])
+          unkeyed = unkeyed_loop(node, body, key, [site.as])
+          [Structure.new([[:loop_open, next_scope_id, key, unkeyed]]), Structure.new([[:loop_close]]), unkeyed]
         else
-          [Structure.new([[:partial_open, next_scope_id]]), Structure.new([[:partial_close]])]
+          [Structure.new([[:partial_open, next_scope_id, site.file.virtual_path]]), Structure.new([[:partial_close]])]
         end
       end
 
       # @param file [LiveCable::Rendering::LivePartials::PartialFile]
       # @return [Array<Herb::AST::Node>] The partial's top-level nodes, without comments
       def partial_body(file)
-        file.ast.children.reject do |child|
-          child.is_a?(Herb::AST::ERBContentNode) && child.tag_opening.value.start_with?('<%#')
-        end
+        file.ast.children.grep_v(Herb::AST::ERBCommentNode)
       end
 
       # After a live partial, Herb's whitespace rules see an output tag, not
@@ -411,6 +504,38 @@ module LiveCable
         return @last_trim_consumed_newline if tokens.length >= 2 && partial_end?(tokens[-2])
 
         super
+      end
+
+      # Herb pads code with newlines to keep generated lines on template
+      # lines; LineMap does that for parts, and padding would add parts.
+      #
+      # @return [void]
+      def keep_line_count(*, **); end
+
+      # @return [void]
+      def keep_span_line_count(*, **); end
+
+      # Herb chomps a trimmed statement's code by replacing its string, and
+      # marks find code by identity. The index is Herb's ivar.
+      #
+      # @param keep [Boolean]
+      # @return [void]
+      def settle_pending_trim_newline!(keep)
+        keeping_mark(@pending_trim_newline_index) { super }
+      end
+
+      # @return [void]
+      def drop_pending_trim_newline!
+        keeping_mark(@pending_trim_newline_index) { super }
+      end
+
+      # @param index [Integer, nil] The token Herb may replace the code of
+      # @yield Lets Herb replace it
+      # @return [void]
+      def keeping_mark(index)
+        before = tokens[index]&.at(1) if index
+        yield
+        marks&.moved(before, tokens[index][1]) if before
       end
 
       # @param token [Array, nil]
@@ -432,6 +557,8 @@ module LiveCable
         (start...tokens.length).each do |index|
           type, code, *rest = tokens[index]
           next unless TreeBuilder::CODE_TYPES.include?(type) && !marks.located?(code)
+          # The id the compiler gives a stream's row isn't the template's, and TreeBuilder looks for it unmarked
+          next if code.equal?(Streams::KEY)
 
           # A frozen string literal can be shared by several tokens
           tokens[index] = [type, code = code.dup, *rest] if code.frozen?
@@ -449,7 +576,7 @@ module LiveCable
 
       # @return [Boolean]
       def structuring?
-        structured && opaque_depth.zero?
+        structured && enclosing.none? { |construct| %i[helper begin].include?(construct.kind) }
       end
 
       # Emits a top-level block as a node when it opens with a branch or a
@@ -466,6 +593,9 @@ module LiveCable
           return generate_tree(block_tokens)
         end
 
+        stream = block_tokens.find { |type, _, context| type == :code && stream_open?(context) }
+        unbuilt_stream!(stream[2].ops.first, block_tokens) if stream
+
         emit_tokens(block_tokens.reject { |token| OPAQUE_MARKERS.include?(token[0]) }, engine)
         engine.send(:finish_method, :block)
       end
@@ -475,20 +605,56 @@ module LiveCable
       def tree_built?(block_tokens)
         self.built_tree = build_tree(block_tokens)
         true
-      rescue TreeBuilder::Unsupported
+      rescue TreeBuilder::Unsupported => e
+        self.unsupported = e.message
         false
       end
 
-      # @param _block_tokens [Array<Array>]
+      # @param block_tokens [Array<Array>]
       # @return [void]
-      def generate_tree(_block_tokens)
-        code, statics = built_tree
-        engine.send(:add_tree, code, statics)
+      def generate_tree(block_tokens)
+        warn_about_fields(block_tokens)
+        code, statics, streams = built_tree
+        engine.send(:add_tree, code, statics, streams)
         engine.send(:finish_method, :tree)
       end
 
+      # @param context [Symbol, Structure, nil] A code token's context
+      # @return [Boolean]
+      def stream_open?(context)
+        context.is_a?(Structure) && context.ops.first.first == :stream_open
+      end
+
+      # A block with a stream never falls back to HTML: the stream's rows
+      # would have nowhere to go.
+      #
+      # @param op [Array] The block's :stream_open op
       # @param block_tokens [Array<Array>]
-      # @return [Array(String, Hash{Integer=>Array<String>})] The code and the statics
+      # @raise [CompileError]
+      # @return [void]
+      def unbuilt_stream!(op, block_tokens)
+        _, _, name, _, _, at = op
+        reason = if !output_seen
+                   'is in a block that opens the template, which renders to one HTML string. Put the ' \
+                     "template's content in a root element"
+                 elsif !structured_block?(block_tokens)
+                   "is in a block the compiler can't split into a tree. Put it directly inside an " \
+                     'if, unless or case, or at the top of the template'
+                 elsif unsupported == 'control flow leaves a scope early'
+                   "is in a block that uses next, break, return, redo, retry or throw, which can't be split " \
+                     'into a tree. Remove them from the block and the row'
+                 elsif unsupported == 'conditional used as a value'
+                   'is in a conditional used as a value (`x = if …`). Write the conditional as its own tag'
+                 else
+                   "is in a block the compiler can't split into a tree (#{unsupported})"
+                 end
+
+        raise CompileError, "#{at}: stream :#{name} #{reason}"
+      end
+
+      # @param block_tokens [Array<Array>]
+      # @return [Array(String, Hash{Integer=>Array<String>}, Hash{Symbol=>Hash})]
+      #   The code, the statics and the streams (see TreeBuilder#build)
       # @raise [LiveCable::Rendering::TreeBuilder::Unsupported]
       def build_tree(block_tokens)
         TreeBuilder.new(
@@ -506,7 +672,7 @@ module LiveCable
         first = block_tokens.find { |type, value| type != :text || !value.empty? }
         return false unless first && first[0] == :code && first[2].is_a?(Structure)
 
-        %i[cond_open loop_open partial_open].include?(first[2].ops.first.first)
+        %i[cond_open loop_open partial_open stream_open].include?(first[2].ops.first.first)
       end
 
       # @param token_list [Array<Array>]
@@ -577,11 +743,228 @@ module LiveCable
       # @return [void]
       def visit_loop(node)
         body = node.respond_to?(:body) ? node.body : node.statements
-        self.next_tag = Structure.new([[:loop_open, next_scope_id, key_code_for(body, loop_variables(node))]])
+        variables = loop_variables(node)
+        key = key_code_for(body, variables)
+        unkeyed = unkeyed_loop(node, body, key, variables)
+        self.next_tag = Structure.new([[:loop_open, next_scope_id, key, unkeyed]])
 
-        visit_erb_control_node(node) do
-          yield
-          close_with(node.end_node, :loop_close)
+        enclosed(:loop, loop_label(node), node, unkeyed) do
+          visit_erb_control_node(node) do
+            yield
+            close_with(node.end_node, :loop_close)
+          end
+        end
+      end
+
+      # A stream's row compiles like a loop body, tagged :stream_open and
+      # :stream_close so the tree builder gives it code of its own.
+      #
+      # @param node [Herb::AST::ERBBlockNode] The live_stream_for tag
+      # @param call [Streams::Call]
+      # @return [void]
+      def visit_stream(node, call)
+        check_stream_placement!(call)
+        unless stream_containers.delete(node)
+          call.error!("live_stream_for :#{call.name} must be the only content of an element with " \
+                      "live-stream=\"#{call.name}\", such as <ul live-stream=\"#{call.name}\">")
+        end
+
+        if (other = stream_sites[call.name])
+          call.error!("stream :#{call.name} is also rendered at #{other}: a template renders each stream " \
+                      'from one place')
+        end
+        stream_sites[call.name] = call.location
+
+        root, user_id_code = stream_row_root(node, call)
+        scope = next_scope_id
+        outer_root = row_root
+        self.row_root = root
+
+        enclosed(:row, "the row of stream :#{call.name}", node) do
+          wrap_block do
+            self.next_tag = Structure.new([[:stream_open, scope, call.name, call.param, user_id_code, call.location]])
+            visit_erb_control_node(node) do
+              visit_all(node.body)
+              close_with(node.end_node, :stream_close)
+            end
+          end
+        end
+      ensure
+        self.row_root = outer_root
+      end
+
+      # @param call [Streams::Call]
+      # @raise [CompileError] When the stream sits where it can't render once, as a tree
+      # @return [void]
+      def check_stream_placement!(call)
+        unless structured
+          call.error!("collection streams need structured blocks: stream :#{call.name} can't compile with " \
+                      'structured: false')
+        end
+
+        construct = enclosing.last
+        return unless construct
+
+        reason = case construct.kind
+                 when :loop, :row
+                   'a stream needs exactly one container, so it renders once, outside any loop'
+                 when :begin
+                   'begin/rescue renders to one HTML string. Rescue in a component method instead'
+                 else
+                   'block helpers render to one HTML string. Use a plain element: `<form live-form="…">` ' \
+                   'instead of `form_with`, or `<section class="…">` instead of `tag.section do`'
+                 end
+
+        where = construct.kind == :row ? construct.label : "`#{construct.label}`"
+        call.error!("stream :#{call.name} can't sit inside #{where} (#{construct.location}): #{reason}")
+      end
+
+      # The element whose sole content is a stream is its container. Its
+      # live-stream attribute must name the stream, statically.
+      #
+      # @param node [Herb::AST::HTMLElementNode]
+      # @raise [CompileError]
+      # @return [void]
+      def check_stream_container(node)
+        open_tag = node.open_tag
+        body = significant_children(node.body)
+        stream = body.first if body.one? && body.first.is_a?(Herb::AST::ERBBlockNode)
+        call = Streams::Call.call_node(stream) if stream
+        name = call.arguments&.arguments&.first if call
+        name = name.unescaped if name.is_a?(Prism::SymbolNode)
+        name = nil unless name.is_a?(String) && name.match?(Streams::NAME)
+        attribute = live_stream_attribute(open_tag)
+        at = location(node)
+
+        unless call
+          return unless attribute
+
+          if node.body.any? { |child| child.is_a?(Herb::AST::ERBBlockNode) && Streams::Call.call_node(child) }
+            raise CompileError, "#{at}: an element with live-stream must contain nothing but its " \
+                                'live_stream_for call (whitespace and ERB comments aside)'
+          end
+
+          value = static_attribute_value(attribute) || 'name'
+          raise CompileError, "#{at}: <#{node.tag_name&.value} live-stream=\"#{value}\"> has no live_stream_for " \
+                              "call: its only content must be <%= live_stream_for :#{value} do |row| %>…<% end %>"
+        end
+
+        tag = node.tag_name&.value&.downcase
+        problem = if !open_tag.is_a?(Herb::AST::HTMLOpenTagNode)
+                    'its container opens with a conditional tag. Write one open tag, with a dynamic class ' \
+                      'if it must differ'
+                  elsif (reason = STREAM_CONTAINER_TAGS[tag])
+                    "can't use a <#{tag}> as its container: #{reason}"
+                  elsif (foreign = (element_stack + [tag]).find { |ancestor| FOREIGN_TAGS.include?(ancestor) })
+                    "can't sit inside <#{foreign}>: its rows would be parsed as #{foreign.upcase} elements"
+                  elsif attribute.nil?
+                    "needs its container, <#{tag}>, to have live-stream=\"#{name}\""
+                  elsif (value = static_attribute_value(attribute)).nil?
+                    "needs a static live-stream on its container, written live-stream=\"#{name}\""
+                  elsif value != name
+                    "is in <#{tag} live-stream=\"#{value}\">: its live-stream must be \"#{name}\""
+                  end
+
+        raise CompileError, "#{at}: stream :#{name} #{problem}" if problem && name
+
+        stream_containers[stream] = node
+      end
+
+      # @param open_tag [Herb::AST::Node]
+      # @return [Herb::AST::HTMLAttributeNode, nil]
+      def live_stream_attribute(open_tag)
+        return unless open_tag.respond_to?(:children)
+
+        open_tag.children.grep(Herb::AST::HTMLAttributeNode).find { |attribute| attribute_name(attribute) == 'live-stream' }
+      end
+
+      # @param attribute [Herb::AST::HTMLAttributeNode]
+      # @return [String, nil] Its value, or nil when ERB writes any of it
+      def static_attribute_value(attribute)
+        children = attribute.value&.children || []
+        return unless children.all?(Herb::AST::LiteralNode)
+
+        children.map(&:content).join
+      end
+
+      # The one element a stream's row renders, which gets the row's key as
+      # its id unless it has an id of its own. A live partial's element
+      # counts, since the partial is inlined.
+      #
+      # @param node [Herb::AST::ERBBlockNode] The live_stream_for tag
+      # @param call [Streams::Call]
+      # @return [Array(Herb::AST::HTMLOpenTagNode, String)] The open tag to
+      #   put the key in (nil when the row has its own id), and Ruby that
+      #   reads the row's own id (nil when it has none, or it is a partial's)
+      def stream_row_root(node, call)
+        element, variables = row_element(node.body, live_partials, call, [call.param])
+        open_tag = element.open_tag
+        unless open_tag.is_a?(Herb::AST::HTMLOpenTagNode)
+          call.error!("the row of stream :#{call.name} opens its element with a conditional tag: write one " \
+                      'open tag, with a dynamic class if it must differ')
+        end
+
+        id = open_tag.children.grep(Herb::AST::HTMLAttributeNode).find { |attribute| attribute_name(attribute) == 'id' }
+        return [open_tag, nil] unless id
+
+        if static_attribute_value(id)
+          call.error!("the row of stream :#{call.name} has a static id, which every row would share. Remove " \
+                      'it, and each row gets its dom id as its id')
+        end
+
+        code = attribute_value_code(id, variables)
+        unless code
+          call.error!("the row of stream :#{call.name} has an id that reads more than " \
+                      "`#{variables.join('`, `')}`. Remove it, and each row gets its dom id as its id, or " \
+                      "declare `stream :#{call.name}, dom_id: ->(#{call.param}) { … }`")
+        end
+
+        [nil, variables == [call.param] ? code : nil]
+      end
+
+      # Code tags write nothing, so they may sit around the element
+      #
+      # @param children [Array<Herb::AST::Node>] The row's body
+      # @param inliner [LivePartials::Inliner, nil] Inlines the partials the body renders
+      # @param call [Streams::Call]
+      # @param variables [Array<Symbol>] The names that hold the row there
+      # @return [Array(Herb::AST::HTMLElementNode, Array<Symbol>)] The element, and the names that hold the row in it
+      def row_element(children, inliner, call, variables)
+        significant = significant_children(children, code: true)
+        child = significant.first
+
+        if significant.one?
+          return [child, variables] if child.is_a?(Herb::AST::HTMLElementNode)
+
+          site = inliner.site_for(child) if inliner && child.is_a?(Herb::AST::ERBContentNode)
+          if site && !site.collection?
+            return row_element(partial_body(site.file), inliner.nested(site.file), call, site.file.signature.names)
+          end
+        end
+
+        found = if significant.empty?
+                  'it renders nothing'
+                elsif !significant.one?
+                  "it has #{significant.size} at its top level"
+                elsif child.is_a?(Herb::AST::HTMLTextNode)
+                  'it is bare text'
+                else
+                  "it is `#{child.respond_to?(:content) ? child.content.value.strip : child.class.name}`, which " \
+                    "the compiler can't see into. Write the row's root element in the template and render " \
+                    'the partial inside it, or make the partial a live partial'
+                end
+
+        call.error!("the row of stream :#{call.name} must render exactly one element: #{found}")
+      end
+
+      # @param children [Array<Herb::AST::Node>, nil]
+      # @param code [Boolean] Whether code tags, which write nothing, are left out too
+      # @return [Array<Herb::AST::Node>] The children, without whitespace and comments
+      def significant_children(children, code: false)
+        Array(children).reject do |child|
+          child.is_a?(Herb::AST::WhitespaceNode) || child.is_a?(Herb::AST::ERBCommentNode) ||
+            (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
+            (code && child.is_a?(Herb::AST::ERBContentNode) && !child.tag_opening.value.include?('='))
         end
       end
 
@@ -607,13 +990,42 @@ module LiveCable
         tokens << [:block_end, "\n", marker]
       end
 
-      # @yield Visits the opaque construct
+      # @param kind [Symbol] :loop, :row, :helper or :begin
+      # @param label [String] How an error names the construct
+      # @param node [Herb::AST::Node] The construct's tag
+      # @param unkeyed [UnkeyedLoop, nil] A loop's, when it has no row keys
+      # @yield Visits the construct
       # @return [void]
-      def opaque
-        self.opaque_depth += 1
+      def enclosed(kind, label, node, unkeyed = nil)
+        self.enclosing += [Enclosing.new(kind, label, location(node), unkeyed)]
         yield
       ensure
-        self.opaque_depth -= 1
+        self.enclosing = enclosing[0...-1]
+      end
+
+      # @param node [Herb::AST::Node]
+      # @return [String] file:line, for a compile error
+      def location(node)
+        file = live_partials&.identifier || engine.send(:identifier) || 'template'
+        "#{file}:#{node.location.start.line}"
+      end
+
+      # @param node [Herb::AST::ERBBlockNode]
+      # @return [String] The block helper's name, as an error names it
+      def construct_label(node)
+        code = node.content.value.strip.sub(/\A[a-z_]\w*\s*=(?!=)\s*/, '')
+        code[/\A[\w.:]+[?!]?/] || code
+      end
+
+      # @param node [Herb::AST::ERBBlockNode, Herb::AST::ERBForNode, Herb::AST::ERBWhileNode, Herb::AST::ERBUntilNode]
+      # @return [String] The loop's name, as an error names it
+      def loop_label(node)
+        case node
+        when Herb::AST::ERBBlockNode then block_call(node.content.value.strip).name.to_s
+        when Herb::AST::ERBForNode then 'for'
+        when Herb::AST::ERBWhileNode then 'while'
+        else 'until'
+        end
       end
 
       # @param start [Integer] The token index the construct starts at
@@ -689,6 +1101,88 @@ module LiveCable
         id
       end
 
+      # A loop with no row key gets checked while warnings are on, unless
+      # it has no variables a key could read, it iterates a literal, whose
+      # rows never shift, or its rows are live(...) calls, which the client
+      # matches by the child's live id.
+      #
+      # @param node [Herb::AST::Node] The loop's tag
+      # @param body [Array<Herb::AST::Node>, nil] The loop's body
+      # @param key [String, nil] Its key code
+      # @param variables [Array<Symbol>] The loop's variables
+      # @return [UnkeyedLoop, nil]
+      def unkeyed_loop(node, body, key, variables)
+        return if key || variables.empty? || !LiveCable.configuration.warn_unkeyed_loops
+        return if node.is_a?(Herb::AST::ERBBlockNode) && literal?(block_call(node.content.value.strip)&.receiver)
+
+        element = sole_child(body)
+        return if element.is_a?(Herb::AST::ERBContentNode) && live_call(element)
+
+        UnkeyedLoop.new(location(node), variables.first)
+      end
+
+      # @param node [Prism::Node, nil]
+      # @return [Boolean] Whether it is a literal with no Ruby that varies, such as %w[s m] or (1..3)
+      def literal?(node)
+        return false unless node
+
+        node = node.body.body.first while node.is_a?(Prism::ParenthesesNode) && node.body&.body&.one?
+        return false unless LITERAL_COLLECTIONS.any? { |type| node.is_a?(type) }
+
+        node.compact_child_nodes.all? do |child|
+          next literal?(child) if LITERAL_COLLECTIONS.any? { |type| child.is_a?(type) }
+
+          LITERAL_NODES.any? { |type| child.is_a?(type) }
+        end
+      end
+
+      # @return [void]
+      def note_field
+        enclosing.each { |construct| construct.unkeyed&.found_field }
+      end
+
+      # @param node [Herb::AST::HTMLElementNode]
+      # @return [Boolean] Whether it is a field that holds what the user sets
+      def field_element?(node)
+        return false unless enclosing.any?(&:unkeyed)
+        return false unless node.tag_name && UnkeyedLoop.field_tag?(node.tag_name.value)
+
+        type = node.open_tag.children.grep(Herb::AST::HTMLAttributeNode).find do |attribute|
+          attribute_name(attribute) == 'type'
+        end
+        !STATELESS_INPUT_TYPES.include?(type && static_attribute_value(type)&.downcase)
+      end
+
+      # @param node [Herb::AST::ERBContentNode]
+      # @return [Boolean] Whether it is an output tag inside an unkeyed loop
+      def output_tag?(node)
+        enclosing.any?(&:unkeyed) && node.content && node.tag_opening.value.start_with?('<%=')
+      end
+
+      # The fields warning for each unkeyed loop of a block built as a tree
+      #
+      # @param block_tokens [Array<Array>]
+      # @return [void]
+      def warn_about_fields(block_tokens)
+        block_tokens.each do |type, _, context|
+          next unless type == :code && context.is_a?(Structure)
+
+          context.ops.each { |op, *args| args[2]&.warn_about_fields if op == :loop_open }
+        end
+      end
+
+      # @param body [Array<Herb::AST::Node>, nil] A loop's body
+      # @return [Herb::AST::Node, nil] The one node it renders, if it renders one
+      def sole_child(body)
+        significant = Array(body).reject do |child|
+          child.is_a?(Herb::AST::WhitespaceNode) ||
+            (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
+            !child.class.name.start_with?('Herb::AST::HTML', 'Herb::AST::ERB')
+        end
+
+        significant.first if significant.one?
+      end
+
       # The key of a loop's rows: the live-key or id of the one element its
       # body renders, when that attribute has Ruby in it. Nothing else may sit
       # in the body, because the key is read before the body runs.
@@ -699,14 +1193,7 @@ module LiveCable
       def key_code_for(body, variables)
         return if variables.empty?
 
-        significant = Array(body).reject do |child|
-          child.is_a?(Herb::AST::WhitespaceNode) ||
-            (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
-            !child.class.name.start_with?('Herb::AST::HTML', 'Herb::AST::ERB')
-        end
-
-        element = significant.first
-        return unless significant.one?
+        element = sole_child(body)
         return live_call_key_code(element, variables) if element.is_a?(Herb::AST::ERBContentNode)
         return unless element.is_a?(Herb::AST::HTMLElementNode)
 
@@ -724,11 +1211,7 @@ module LiveCable
       # @param variables [Array<Symbol>] The loop's variables
       # @return [String, nil] Ruby that computes a row's key
       def live_call_key_code(node, variables)
-        return unless node.tag_opening.value.start_with?('<%=')
-
-        result = Prism.parse(node.content.value.strip)
-        call = result.value.statements.body.first if result.success? && result.value.statements.body.one?
-        return unless call.is_a?(Prism::CallNode) && call.name == :live && call.receiver.nil? && call.block.nil?
+        call = live_call(node) or return
 
         name, options = call.arguments&.arguments
         id = live_call_id(options)
@@ -737,6 +1220,16 @@ module LiveCable
         return unless name && id && pure_node?(name, variables) && pure_read?(id_code, variables)
 
         "[(#{name.slice}\n).to_s, '/', LiveCable::Component.resolve_id((#{id_code}\n)).to_s].join"
+      end
+
+      # @param node [Herb::AST::ERBContentNode]
+      # @return [Prism::CallNode, nil] The live(...) call, when the output tag is only that
+      def live_call(node)
+        return unless node.tag_opening.value.start_with?('<%=')
+
+        result = Prism.parse(node.content.value.strip)
+        call = result.value.statements.body.first if result.success? && result.value.statements.body.one?
+        call if call.is_a?(Prism::CallNode) && call.name == :live && call.receiver.nil? && call.block.nil?
       end
 
       # @param options [Prism::Node, nil] The live(...) call's second argument
