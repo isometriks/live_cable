@@ -355,6 +355,14 @@ RSpec.describe 'Structured control blocks' do
       expect(node['k']).to eq(%w[todo_1])
     end
 
+    it 'keys rows by their element when an ERB comment sits beside it' do
+      todos = [todo.new(1, 'Milk', false)]
+      source = "<ul><% todos.each do |todo| %><%# a row %>\n<li id=\"todo-<%= todo.id %>\"><%= todo.title %></li>" \
+               "<% end %></ul>\n"
+
+      expect(nodes(source, todos:).first['k']).to eq(%w[todo-1])
+    end
+
     it 'keys rows by an interpolated string of the loop variable' do
       todos = [todo.new(1, 'Milk', false), todo.new(2, 'Eggs', true)]
       source = <<~'ERB'
