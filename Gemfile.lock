@@ -1,12 +1,12 @@
 PATH
   remote: .
   specs:
-    live_cable (0.7.0)
+    live_cable (0.8.0)
       actioncable (>= 7.1)
       actionview (>= 7.1)
       activemodel (>= 7.1)
       activesupport (>= 7.1)
-      herb (~> 0.10.2)
+      herb (~> 0.11.3)
       prism (>= 1.0)
       zeitwerk (~> 2.6)
 
@@ -112,8 +112,8 @@ GEM
     erubi (1.13.1)
     globalid (1.4.0)
       activesupport (>= 6.1)
-    herb (0.10.2)
-    herb (0.10.2-x86_64-linux-gnu)
+    herb (0.11.3)
+    herb (0.11.3-x86_64-linux-gnu)
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
     importmap-rails (2.2.3)

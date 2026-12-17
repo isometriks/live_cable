@@ -53,29 +53,39 @@ module LiveCable
       def broadcast_render(subscribed: false)
         sent = false
 
-        run_render_callbacks do
-          result = render
+        while_rendering do
+          run_render_callbacks do
+            result = render
 
-          # Leaves the reply unclaimed, so the message is answered with an _ack
-          if !subscribed && result.is_a?(LiveCable::Rendering::RenderResult) && result.blank?
-            broadcast_events unless live_connection&.awaiting_reply?(self)
-            next
+            # Leaves the reply unclaimed, so the message is answered with an _ack
+            if !subscribed && result.is_a?(LiveCable::Rendering::RenderResult) && result.blank?
+              broadcast_events unless live_connection&.awaiting_reply?(self)
+              next
+            end
+
+            events = flush_events
+            data = { _refresh: result.as_json, _reply: live_connection&.take_reply(self, rendering: true) }
+            data[:_subscribed] = true if subscribed
+            live_connection&.carried(data[:_refresh][LiveCable::Rendering::RenderResult::CHILDREN])
+
+            # Events ride along with the render so the client can fire them
+            # after the DOM has been morphed
+            data[:_events] = events if events.any?
+
+            broadcast(data)
+            sent = true
           end
-
-          events = flush_events
-          data = { _refresh: result.as_json, _reply: live_connection&.take_reply(self, rendering: true) }
-          data[:_subscribed] = true if subscribed
-          live_connection&.carried(data[:_refresh][:c])
-
-          # Events ride along with the render so the client can fire them
-          # after the DOM has been morphed
-          data[:_events] = events if events.any?
-
-          broadcast(data)
-          sent = true
         end
 
         sent
+      end
+
+      private
+
+      # @yield The render, marked on the connection while it runs
+      # @return [Object] What the block returns
+      def while_rendering(&)
+        live_connection ? live_connection.rendering(&) : yield
       end
     end
   end

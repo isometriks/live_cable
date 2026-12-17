@@ -305,10 +305,10 @@ A keyed loop's diff is `{ "o": [...] }`, a list of row ops the client applies in
 | `["i", key, row, after]` | Insert a row after the row keyed `after`. |
 | `["m", key, after]` | Move a row after `after`, or to the front when `after` is `null`. |
 | `["s", key, ...]` | Sort: put these rows first, in this order. Keys the client doesn't hold are skipped, and rows it holds that aren't named follow, in their order. |
-| `["u", key, change]` | Update a row: an object of the values that changed, by index, or a whole row. |
+| `["u", key, change]` | Update a row: an object of the values that changed, by index, or a whole row. A key the client doesn't hold is ignored. |
 | `["r"]` | Reset: drop every row. Ops after it start from an empty loop. |
 
-A `row` is the list of values for one row, as in `r`. Inserting a key the client already holds replaces that row and moves it to the new place. Removing one todo from a list of 2,000 sends `{ "o": [["d", "todo-1000"]] }`; adding one at the top sends a `p` op with the new row.
+A `row` is the list of values for one row, as in `r`. Inserting a key the client already holds replaces that row where it is, and inserting after a key it doesn't hold appends. A [collection stream](/api/component#stream-name-initial-nil-dom-id-nil-limit-nil-keep-nil) relies on these rules, since its server doesn't know which rows the page holds. A stream's loop also carries its name in `st` and, when it has one, its limit in `l`: an insert that adds a row past the limit drops the last row after a prepend and the first otherwise. When LiveCable gave the stream's rows their `id`, the loop carries `"ik": 1` and each row leaves that `id` out of its values, since it is the row's key: the client fills it in from `k` or from the op. Removing one todo from a list of 2,000 sends `{ "o": [["d", "todo-1000"]] }`; adding one at the top sends a `p` op with the new row.
 
 LiveCable sends one `d` op for the rows that went, then works through the new order, inserting each new row after the one before it and moving only the rows that fell out of the longest run still in order. When those moves would take more bytes than the new order of the rows it kept, as when a table is re-sorted, it sends that order as one `s` op instead, so a re-sort of 2,000 rows costs about what the key list does. When no row is kept, as when a filter swaps one set of rows for another, it sends the whole loop instead.
 
@@ -320,13 +320,25 @@ The gem and the npm package must be the same version: a client from another rele
 
 When everything a render changed in a component is row ops on keyed loops, the client applies them to the page directly instead of rebuilding the component's HTML and morphing all of it. Each row of a keyed loop renders one element, so the rows are a run of sibling elements: new rows are built from their values and inserted, removed rows are taken out, moved rows are moved, and only the rows that changed are morphed. Rows nobody touched, and the rest of the component, are left alone, so the client's work grows with the rows that changed rather than with the length of the list.
 
-Row patching keeps what a morph keeps. A changed row is morphed with the same rules as the whole component: `live-ignore` elements are left alone, elements awaiting a reply keep their loading state, a field the user typed into keeps what was typed unless the server changed its value, and child components in the row are kept. A moved row is moved with the browser's [`moveBefore()`](https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore) where it has one (Chrome and Edge since version 133), so an iframe in it stays loaded, a video keeps playing, CSS transitions and animations in it carry on, and a field inside it keeps focus and its text selection without firing `blur` or `focus`. Where the browser has no `moveBefore()`, or refuses the move, the row is taken out and put back: an iframe in it reloads, and the client puts focus and the text selection back on the field that had them. A rebuild and morph of the whole component moves elements that second way too. New rows are parsed so that table rows, cells and options land where they belong and rows inside an `<svg>` or `<math>` element are SVG or MathML elements, with their child components filled in.
+A collection stream's rows are the elements inside its `live-stream` container, so the client finds them through the container: an empty stream takes new rows the same way, rows its limit trims are removed, and only the rows the ops name are looked up on the page. A nested component's stream of the same name has its own container and is never touched.
 
-A part that re-ran to the HTML the client already holds counts as unchanged. A reply to a message the component sent is patched in place too, and then gives the fields outside the patched rows what a morph would give them: the fields of the form or trigger it answers take the server's values, hidden ones included, and every checkbox, radio and select takes its markup. The client falls back to rebuilding and morphing the component when the render changed anything else or carried a child component's render that no new row places, when it is the reply that ends a loading state another render arrived during (the elements that waited on the reply skipped that render, and the rebuild catches them up), or when it can't place the rows exactly: the loop held no rows to place new ones by, the page no longer shows the rows the client holds (a script removed one, say), the loop is inside a `live-ignore` or loading element, or another element of the component has the key its first row has (two loops over the same records, or a field inside a row whose `id` is the row's key). The result is the same either way for the rows and the fields, except that a render other than a reply leaves a checkbox, radio or select outside the patched rows as the user set it. Other markup outside the patched rows stays as the page holds it: a change a script made there, a `<details>` the user opened, or what an editor such as Trix shows in its own element, where a rebuild and morph would put the server's markup back.
+Row patching keeps what a morph keeps. A changed row is morphed with the same rules as the whole component: `live-ignore` elements are left alone, elements awaiting a reply keep their loading state, a field the user typed into keeps what was typed unless the server changed its value, and child components in the row are kept. A moved row is moved with the browser's [`moveBefore()`](https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore) where it has one (Chrome and Edge since version 133), so an iframe in it stays loaded, a video keeps playing, CSS transitions and animations in it carry on, and a field inside it keeps focus and its text selection without firing `blur` or `focus`. Where the browser has no `moveBefore()`, or refuses the move, the row is taken out and put back: an iframe in it reloads, and the client puts focus and the text selection back on the field that had them. A rebuild and morph of the whole component moves elements that second way too, and puts focus and the selection back the same way. New rows are parsed so that table rows, cells and options land where they belong and rows inside an `<svg>` or `<math>` element are SVG or MathML elements, with their child components filled in.
+
+A part that re-ran to the HTML the client already holds counts as unchanged. A reply to a message the component sent is patched in place too, and then gives the fields outside the patched rows what a morph would give them: the fields of the form or trigger it answers take the server's values, hidden ones included, and every checkbox, radio and select takes its markup. The client falls back to rebuilding and morphing the component when the render changed anything else or carried a child component's render that no new row places, when it is the reply that ends a loading state another render arrived during (the elements that waited on the reply skipped that render, and the rebuild catches them up), or when it can't place the rows exactly: the loop held no rows to place new ones by, the page no longer shows the rows the client holds (a script removed one, say), the loop is inside a `live-ignore` or loading element, a new or changed row doesn't render one element with its key, or another element of the component has the key its first row has (two loops over the same records, or a field inside a row whose `id` is the row's key). A stream falls back when its container is missing or its rows aren't the ones the client holds. The result is the same either way for the rows and the fields, except that a render other than a reply leaves a checkbox, radio or select outside the patched rows as the user set it, and a stream inside a `live-ignore` element isn't updated by either. Other markup outside the patched rows stays as the page holds it: a change a script made there, a `<details>` the user opened, or what an editor such as Trix shows in its own element, where a rebuild and morph would put the server's markup back.
+
+A collection stream's rows stay out of that morph. When a render changes something else in the component but neither renders the stream whole nor replaces the block around it, the client morphs the component with the stream's container left as it is, then patches only the rows the render's ops name. A reply then gives the fields in the stream's rows what it gives them after a render of row ops alone, so a form in a row that the reply answers takes the server's values. Either way, a row a script changed stays as it is until an op names it, as long as the container holds as many rows as the client put there.
 
 ### Row Keys
 
 Rows are matched by key when the loop body renders a single element with an `id` or `live-key` attribute that contains Ruby, as in the example above. The key is read before the row renders, so its Ruby may only read the loop's own variables: `todo.id`, `todo[:id]`, `"todo-#{todo.id}"` or `dom_id(todo)` all work, while something like `cycle('a', 'b')` or `n += 1` leaves the loop unkeyed. Without a key, rows are matched by position, which is still correct but sends every row after an insertion or removal. If two rows render the same key, that render matches by position.
+
+In development, LiveCable logs a warning, once per loop, for a loop without a key whose rows render form fields (`<input>`, `<select>`, `<textarea>` or a form helper such as `f.text_field`), or that renders more than 50 rows in one render. Matched by position, text the user typed in one row can end up in another after a row above it is added or removed, and a long list is resent from the change down. The warning names the template's file and line and the fix:
+
+```text
+[LiveCable] app/views/live/todo_list.html.live.erb:4: this loop's rows render form fields but have no key, so the client matches them by position: after a row is added or removed, what the user typed in one row can end up in another. Render each row as one element keyed by the loop's variables: id="<%= dom_id(todo) %>" or live-key="<%= todo.id %>" (config.warn_unkeyed_loops = false turns this off)
+```
+
+A loop over a literal such as `%w[small large]` or `(1..12)`, a loop whose rows are `live(...)` calls, and a [collection stream](/guide/collection-streams) don't warn, since their rows never shift or are always keyed. Nor does a loop inside a block helper such as `form_with`, which [stays HTML](#what-stays-html), so the compiler doesn't see its rows; an `id` on each row still lets the morph match them. Turn the warning on or off with [`warn_unkeyed_loops`](/api/configuration#warn-unkeyed-loops).
 
 A body that is only a `live(...)` call is keyed by the child it renders: each row's key is the child's live id, the component name and `id:` joined by a `/`, so the client finds, moves and patches the row by the child component whose root it is, whatever `id` that root carries. The same rule applies: the name and `id:` may only read the loop's own variables. A record passed as `id:` keys the row by its `dom_id`, as `live` does.
 
@@ -343,6 +355,39 @@ Adding a todo sends one row op and the new card's render, and the client inserts
   <div class="card-slot" live-key="<%= todo[:id] %>"><%= live('todo_card', id: todo[:id], todo:) %></div>
 <% end %>
 ```
+
+#### Rows That `fields_for` Builds
+
+`fields_for`, and nested attributes in `form_with`, loop in Ruby, and the names and ids they give fields carry the row's position: the second line's note is `order_lines_attributes_1_note`, and becomes `_0_` when the first line is removed. Those ids don't tell rows apart, so key each row by its record:
+
+```erb
+<%= form_with model: order do |f| %>
+  <%= f.fields_for :lines do |line_form| %>
+    <div id="<%= dom_id(line_form.object) %>">
+      <%= line_form.text_field :note %>
+    </div>
+  <% end %>
+<% end %>
+```
+
+Or loop over the records in the template, inside a plain `<form live-form>`, so the loop is a [keyed loop](#row-keys) the compiler sees. `index:` puts the record's id in each field's name and id instead of its position, and nested attributes accept any index:
+
+```erb
+<form live-form="save">
+  <% order.lines.each do |line| %>
+    <div id="<%= dom_id(line) %>">
+      <%= fields_for 'order[lines_attributes]', line, index: line.id do |line_form| %>
+        <%= line_form.hidden_field :id %>
+        <%= line_form.text_field :note %>
+      <% end %>
+    </div>
+  <% end %>
+</form>
+```
+
+`collection_check_boxes` and `collection_radio_buttons` give each field an id that carries its value (`order_tag_ids_3`), so those fields are told apart without a wrapper.
+
+Without a key, the rows are matched by position: after a row is removed, what the user typed in it can end up in the row that takes its place. Every render of the component then morphs the list, so its checkboxes, radios and selects take the server's markup (see [`live-form`](/guide/actions-events#the-live-form-attribute)), and inside `form_with`, which [stays HTML](#what-stays-html), any change to the form resends all of it.
 
 ### What Stays HTML
 
@@ -819,7 +864,7 @@ Live::Profile.method_dependencies_analyzer.expanded_dependencies(:full_name)
 
 ### Herb Engine Required
 
-`.live.erb` templates use the Herb gem (an HTML + ERB Parser).
+`.live.erb` templates use the Herb gem (an HTML + ERB parser), version 0.11.3 or later, which installs with LiveCable.
 
 ### Static Analysis Limitations
 

@@ -20,6 +20,9 @@ module LiveCable
       # @return [Hash{Integer=>Array<String>}] The statics of the template's tree parts
       attr_reader :statics
 
+      # @return [Hash{Symbol=>Streams::Stream}] The collection streams the template renders
+      attr_reader :streams
+
       # @param parts [Array<Array(Symbol, String)>] Each part's type and code
       # @param metadata [Array<Hash, nil>] Each part's dependencies
       # @param identifier [String, nil] The template's file
@@ -28,7 +31,10 @@ module LiveCable
       # @param statics [Hash{Integer=>Array<String>}] The statics of the template's tree parts
       # @param files [Array<String>] The template's file, then each live partial
       #   inlined into it, as the parts' line marks number them (see LineMap)
-      def initialize(parts, metadata, identifier, virtual_path = nil, template = nil, statics = {}, files = [])
+      # @param streams [Hash{Symbol=>Hash}] Each collection stream's compiled
+      #   metadata, with its row's parameter and code (see Renderer)
+      def initialize(parts, metadata, identifier, virtual_path = nil, template = nil, statics = {}, files = [],
+                     streams = {})
         @parts = parts
         @metadata = metadata
         @identifier = identifier
@@ -36,12 +42,20 @@ module LiveCable
         @template = template
         @statics = statics.transform_values { |strings| strings.map(&:freeze).freeze }.freeze
         @files = files
+        @streams = streams.to_h do |name, stream|
+          [name, Streams::Stream.new(name:, virtual_path: stream[:virtual_path] || virtual_path,
+            **stream.slice(:part, :path, :scope, :user_id_code, :key_id))]
+        end.freeze
+        @rows = streams.values.to_h { |stream| [stream[:scope], stream] }
         @renderer_class = build_renderer_class
       end
 
+      # @param component [LiveCable::Component]
+      # @param view_context [ActionView::Base]
+      # @param render_context [LiveCable::RenderContext, nil] The component's, for its collection streams
       # @return [PartialRenderer]
-      def for_component(component, view_context)
-        renderer_class.new(component, parts, view_context, virtual_path, template)
+      def for_component(component, view_context, render_context: nil)
+        renderer_class.new(component, parts, view_context, virtual_path, template, render_context:)
       end
 
       # Points the error's frames in this template's part methods at the
@@ -84,6 +98,9 @@ module LiveCable
       # @return [Array<String>]
       attr_reader :files
 
+      # @return [Hash{Integer=>Hash}] Each stream row's compiled metadata, by its scope
+      attr_reader :rows
+
       # @return [String] The file the part methods are compiled under
       def path
         files.first || __FILE__
@@ -91,19 +108,23 @@ module LiveCable
 
       # @return [LineMap]
       def line_map
-        @line_map ||= LineMap.new(parts, files, path)
+        @line_map ||= LineMap.new(parts, files, path, rows.transform_values { |row| row[:code] })
       end
 
       # @return [Class<PartialRenderer>]
       def build_renderer_class
         partial = self
         metadata = self.metadata
+        streams = self.streams
+        rows = self.rows
         path = self.path
-        syntax_message = ->(error, index) { line_map.syntax_message(error, index) }
+        syntax_message = ->(error, index, row: false) { line_map.syntax_message(error, index, row:) }
 
         Class.new(PartialRenderer) do
           @metadata = metadata
           @partial = partial
+          @streams = streams
+          @row_method_calls = rows.values.flat_map { |row| row[:component_method_calls] }.uniq
 
           class << self
             # @return [Array<Hash, nil>]
@@ -111,6 +132,12 @@ module LiveCable
 
             # @return [LiveCable::Rendering::Partial]
             attr_reader :partial
+
+            # @return [Hash{Symbol=>Streams::Stream}]
+            attr_reader :streams
+
+            # @return [Array<Symbol>] The names stream rows call on the component
+            attr_reader :row_method_calls
           end
 
           metadata.each_with_index do |part_metadata, index|
@@ -172,6 +199,29 @@ module LiveCable
             rescue SyntaxError => e
               raise SyntaxError, syntax_message.call(e, index)
             end
+          end
+
+          # A row renders on its own, from its item and its key. Its code
+          # starts on line 1, where LineMap numbers it.
+          rows.each do |scope, row|
+            class_eval(<<~RUBY, path, 0) # rubocop:disable Style/EvalWithLocation
+              def #{Streams.row_method(scope)}(#{row[:param]}, #{Streams::KEY})
+              #{row[:code]}
+              end
+            RUBY
+          rescue SyntaxError => e
+            raise SyntaxError, syntax_message.call(e, scope, row: true)
+          end
+
+          # The row's own id, for the development check that it is the row's key
+          streams.each_value do |stream|
+            next unless stream.user_id_code
+
+            class_eval(<<~RUBY, __FILE__, __LINE__ + 1)
+              def #{stream.id_method}(#{rows.fetch(stream.scope)[:param]})
+                #{stream.user_id_code}
+              end
+            RUBY
           end
         end
       end

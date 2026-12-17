@@ -3,6 +3,7 @@
 require 'logger'
 require 'zeitwerk'
 require 'herb'
+require 'herb/engine'
 
 loader = Zeitwerk::Loader.for_gem
 loader.ignore("#{__dir__}/generators")
@@ -33,6 +34,18 @@ module LiveCable
     end
 
     logger.warn(message)
+  end
+
+  # Call a reactive, shared or stream default, giving it the component when
+  # it takes a positional argument: `->(c) { … }`, `lambda(&:method)` or a
+  # splat, but not one with only keyword or optional parameters.
+  #
+  # @param initial [Proc]
+  # @param component [LiveCable::Component]
+  # @return [Object] The proc's value
+  def self.call_default(initial, component)
+    positional = initial.parameters(lambda: true).any? { |type, _| %i[req rest].include?(type) }
+    positional ? initial.call(component) : initial.call
   end
 
   # @return [Logger]

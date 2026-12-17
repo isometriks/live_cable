@@ -33,6 +33,15 @@ module LiveCable
         state(live_id).html
       end
 
+      # @param live_id [String]
+      # @param template_hash [String] The h of the template's renders
+      # @param stream [LiveCable::Rendering::Streams::Stream]
+      # @return [Array<String>] the keys of the stream's rows after every frame sent so far
+      def stream_keys(live_id, template_hash, stream)
+        flush
+        state(live_id).stream_keys(template_hash, stream)
+      end
+
       # Starts the component's state afresh, as for a component mounted again.
       #
       # @param live_id [String]

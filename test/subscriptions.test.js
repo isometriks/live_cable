@@ -110,6 +110,12 @@ describe('SubscriptionManager', () => {
     history.replaceState(null, '', '/')
   })
 
+  it('subscribes with the protocol it speaks, so the server can turn away what it would misread', () => {
+    subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(buildElement()))
+
+    expect(createdSubscriptions[0].params.protocol).toBe(3)
+  })
+
   it('subscribes with the src of the turbo-frame the component was loaded into', () => {
     history.replaceState(null, '', '/dashboard')
     const frame = document.createElement('turbo-frame')
@@ -1494,6 +1500,25 @@ describe('SubscriptionManager', () => {
       expect(() => send(handlers, [['m', '1', '2']])).not.toThrow()
       expect(keysOf(list)).toEqual(['2', '1'])
       expect(document.activeElement).toBe(input)
+    })
+
+    it('keeps focus and what was typed in a row through a frame that also changes other markup', () => {
+      const inputs = { 0: ['<li live-key="', '"><input name="title"><b>', '</b></li>'] }
+      const { element, handlers, list } = mount(loop('1', '2'), { statics: inputs })
+      const input = list.querySelector('[live-key="2"] input')
+      input.focus()
+      input.value = 'typing'
+      input.setSelectionRange(2, 4)
+
+      handlers.received({
+        _refresh: { h: 'rows', p: [`<div live-id="${element.dataset.liveIdValue}" live-component="rows"><h2>Renamed</h2><ul>\n  `, { o: [['p', '0', ['0', 'Row 0']]] }, null] },
+      })
+
+      expect(element.querySelector('h2').textContent).toBe('Renamed')
+      expect(keysOf(element.querySelector('ul'))).toEqual(['0', '1', '2'])
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe('typing')
+      expect([input.selectionStart, input.selectionEnd]).toEqual([2, 4])
     })
 
     it('builds new rows of a loop inside an svg as svg elements', () => {

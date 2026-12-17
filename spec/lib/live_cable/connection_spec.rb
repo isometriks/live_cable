@@ -109,6 +109,19 @@ RSpec.describe LiveCable::Connection do
       expect(value).to eq('hello Live::TestConnection')
     end
 
+    it 'passes component to a proc made from a Symbol, or one with a splat' do
+      expect(connection.get(component.live_id, component, :named, lambda(&:live_id))).to eq(component.live_id)
+      expect(connection.get(component.live_id, component, :rest, ->(comp, *) { comp.live_id })).to eq(component.live_id)
+    end
+
+    it 'passes component to a proc whose one parameter is optional, and not to a lambda without a required one' do
+      block = proc { |comp| comp.live_id.to_s }
+
+      expect(connection.get(component.live_id, component, :block, block)).to eq(component.live_id)
+      expect(connection.get(component.live_id, component, :keyword, ->(size: 20) { size })).to eq(20)
+      expect(connection.get(component.live_id, component, :optional_arg, ->(opts = {}) { opts })).to eq({})
+    end
+
     it 'raises an error from the initial value and runs it again on the next read' do
       calls = 0
       initial = lambda do

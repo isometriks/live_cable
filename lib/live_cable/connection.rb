@@ -17,6 +17,7 @@ module LiveCable
       @containers = Hash.new { |hash, key| hash[key] = Container.new }
       @components = {}
       @monitor = Monitor.new
+      @render_depth = 0
     end
 
     # Run a block holding this connection's lock.
@@ -40,6 +41,24 @@ module LiveCable
     # @return [Boolean] whether the current thread holds this connection's lock
     def synchronized?
       monitor.mon_owned?
+    end
+
+    # @api private
+    # Marks a component render, callbacks included, for the guards that
+    # stream changes can't run inside one
+    #
+    # @yield The render
+    # @return [Object] What the block returns
+    def rendering
+      self.render_depth += 1
+      yield
+    ensure
+      self.render_depth -= 1
+    end
+
+    # @return [Boolean] whether a component on this connection is rendering
+    def rendering?
+      render_depth.positive?
     end
 
     # A fresh controller, view, request and response per socket render, on an
@@ -71,5 +90,8 @@ module LiveCable
 
     # @return [Monitor]
     attr_reader :monitor
+
+    # @return [Integer] How many component renders are running, nested
+    attr_accessor :render_depth
   end
 end

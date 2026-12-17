@@ -6,6 +6,112 @@ The Ruby gem (`live_cable`) and the npm package (`@isometriks/live_cable`) are
 released together and share a single version number. Entries below note which
 side of the pair a change affects when it isn't both.
 
+## 0.8.0 - 2026-12-16
+
+### Upgrading from 0.7
+
+Upgrade the gem and the npm package together: collection streams rely on row
+op rules the 0.7 client doesn't follow, and a component that declares one
+turns a 0.7 page away.
+
+- The `live-stream` attribute and `live_stream_for` now belong to collection
+  streams. A `.live.erb` template with an element carrying `live-stream` that
+  isn't a stream's container now fails to compile with a message naming the
+  fix: rename the attribute. `live_stream_for` called from a `.html.erb` view
+  raises. (gem)
+- A page whose JavaScript is older than 0.8, such as a tab left open across
+  the deploy, now shows "This page is out of date. Reload to continue." in
+  place of a component that declares collection streams, because it would
+  misapply the stream's row ops. The 0.8 client sends a protocol version when
+  it subscribes; components without streams don't check it.
+- LiveCable now requires Herb 0.11.3 or later, which `bundle update
+  live_cable` brings in. Two things a `.live.erb` template renders change,
+  both now matching Rails' own ERB: an opening tag written over several lines
+  keeps the indentation between its attributes, and `<%%` renders a literal
+  `<%` instead of raising.
+
+### Changed
+
+- **LiveCable couldn't be installed alongside a gem that needs Herb 0.11, such
+  as ReActionView.** (gem) It pinned Herb to 0.10. It now uses Herb 0.11.3,
+  which loads its engine separately, parses ERB comments as nodes of their own
+  and pads its generated code with line breaks; LiveCable handles all three,
+  so its compiled templates are the same apart from the two changes in the
+  Upgrading note.
+
+### Added
+
+- **Components can stream a collection: add, update and remove single rows
+  without re-rendering, re-sending or keeping the list on the server.**
+  `stream :messages, ->(chat) { ... }` declares one, with `dom_id:` for a
+  row's key, `limit:` for the most rows the page keeps and `keep: :first` for
+  a stream shown newest first, and a template renders it with
+  `<%= live_stream_for :messages do |message| %>` inside an element with
+  `live-stream="messages"`. `stream_insert` (at the end or the start),
+  `stream_update`, `stream_delete` and `stream_reset` queue changes for the
+  next render that reaches the page. They raise, naming the fix, on the
+  prerender, after a disconnect, while rendering and outside the connection's
+  lock. `live_update { ... }` runs a block under that lock and sends what it
+  changed, also when the block raises, for code on threads of your own. A
+  render that only carries row ops runs none of the template's code, and the
+  server keeps no rows between renders. On the page, such a frame changes only
+  the rows it names, in the stream's container, without rebuilding or morphing
+  the component, and `limit:` trims the rows the page keeps. A frame that
+  changes other markup too morphs the rest of the component around the
+  container and still touches only the rows it names. Outside production,
+  `config.verify_stream_items` raises for a declared stream the template
+  doesn't render and for a row whose own `id` isn't its key. See
+  [Collection Streams](https://livecable.io/guide/collection-streams).
+- **`LiveCable::Testing` can read a collection stream as the page holds it.**
+  `stream_ids(:messages)` returns the keys of its rows in order, and
+  `stream_ops(:messages)` the row ops sent since the last `clear_broadcasts`.
+  See the testing guide's
+  [Collection Streams](https://livecable.io/guide/testing#collection-streams).
+  (gem)
+- **In development, a loop without row keys whose rows render form fields,
+  or that renders more than 50 rows, now logs a warning.** Unkeyed rows are
+  matched by position, so after a row is added or removed, text typed in one
+  row can end up in another, and every row below the change is resent. The
+  warning is logged once per loop and names the template's file and line and
+  the fix: `id="<%= dom_id(item) %>"` or `live-key` on the row's element.
+  Loops over a literal, rows that are only `live(...)` calls and collection
+  streams don't warn. `config.warn_unkeyed_loops` turns it on or off; it is
+  read when a template compiles, so with it off the template does no checks.
+  See [Row Keys](https://livecable.io/guide/partial-rendering#row-keys).
+  (gem)
+
+### Fixed
+
+- **A loop whose row element had an ERB comment beside it, such as
+  `<%# row %>`, wasn't keyed by that element's `id` or `live-key`.** The
+  comment counted as a second element in the loop's body, so its rows were
+  matched by position, and in development the unkeyed-loop warning asked for
+  the key the row already had. Comments no longer count. (gem)
+- **A `reactive` or `shared` default written as `lambda(&:method)`, or as a
+  lambda with a splat, raised instead of being given the component.** Only a
+  lambda with a positive arity was passed the component, and these have a
+  negative one. A lambda that takes a positional argument or a splat is now
+  given it, as the guide says; one with only keyword or optional parameters
+  is still called without it. RuboCop's `Style/SymbolProc` rewrites
+  `->(c) { c.method }` to the first form. (gem)
+- **Reading a connection identifier such as `current_user` on the page load
+  raised a bare NameError that didn't say why.** The prerendered component
+  has no ActionCable connection to read it from. It now raises a
+  `LiveCable::Error` that says so and points to `subscribed?`, and the
+  lifecycle and collection streams guides show how to read the value on the
+  page load. (gem)
+- **A frame that inserted a row into a keyed loop and also changed other
+  markup took focus from a field in another row.** Typing into a row's field
+  while such a frame arrived, a new row at the top of the list and a changed
+  count say, left focus on the page's body. The morph of the whole component
+  moves the rows it keeps past the new one, and moving an element blurs what
+  it holds; only a frame of row ops alone put focus back. The client now
+  restores focus and the selection after the morph too. (npm)
+- **A component kept its inline children's last rendered HTML in memory until
+  it rendered again.** The render context a component keeps between renders
+  held every child result its last render sent. It now lets them go once they
+  are in the frame. (gem)
+
 ## 0.7.0 - 2026-12-14
 
 ### Upgrading from 0.6
