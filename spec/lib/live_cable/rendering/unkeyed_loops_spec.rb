@@ -208,6 +208,10 @@ RSpec.describe 'Warnings about unkeyed loops' do
         <% items.each do |item| %>
           <li live-key="<%= item %>"><input name="note"></li>
         <% end %>
+        <% items.each do |item| %>
+          <%# a row %>
+          <li id="row-<%= item %>"><input name="note"></li>
+        <% end %>
       ERB
 
       expect(warnings).to be_empty

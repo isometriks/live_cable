@@ -1197,7 +1197,7 @@ module LiveCable
       # @return [Herb::AST::Node, nil] The one node it renders, if it renders one
       def sole_child(body)
         significant = Array(body).reject do |child|
-          child.is_a?(Herb::AST::WhitespaceNode) ||
+          child.is_a?(Herb::AST::WhitespaceNode) || child.is_a?(Herb::AST::ERBCommentNode) ||
             (child.is_a?(Herb::AST::HTMLTextNode) && child.content.strip.empty?) ||
             !child.class.name.start_with?('Herb::AST::HTML', 'Herb::AST::ERB')
         end

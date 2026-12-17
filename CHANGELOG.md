@@ -93,6 +93,11 @@ turns a 0.7 page away.
 
 ### Fixed
 
+- **A loop whose row element had an ERB comment beside it, such as
+  `<%# row %>`, wasn't keyed by that element's `id` or `live-key`.** The
+  comment counted as a second element in the loop's body, so its rows were
+  matched by position, and in development the unkeyed-loop warning asked for
+  the key the row already had. Comments no longer count. (gem)
 - **A `reactive` or `shared` default written as `lambda(&:method)`, or as a
   lambda with a splat, raised instead of being given the component.** Only a
   lambda with a positive arity was passed the component, and these have a
