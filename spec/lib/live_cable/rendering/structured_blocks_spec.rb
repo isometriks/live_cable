@@ -172,6 +172,13 @@ RSpec.describe 'Structured control blocks' do
         <% end %>
       </ul>
     ERB
+    'a loop whose row opens with a conditional tag' => <<~ERB,
+      <ul>
+        <% todos.each do |todo| %>
+          <% if todo.done %><li class="done"><% else %><li><% end %><%= todo.title %></li>
+        <% end %>
+      </ul>
+    ERB
     'a conditional around a nested loop' => <<~ERB,
       <section>
         <% if todos.any? %>

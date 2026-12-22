@@ -93,6 +93,11 @@ turns a 0.7 page away.
   to choose again, and a frame of row ops morphs the option alone. The client
   now selects the picked option again, unless the server newly marks another
   as `selected`. (npm)
+- **A loop whose row opens with a conditional tag, such as
+  `<% if done %><li class="done"><% else %><li><% end %>`, failed to compile
+  with a NoMethodError.** Looking for the row's key read the attributes of an
+  open tag that isn't one tag. Such a loop now compiles, without row keys.
+  (gem)
 
 ## 0.7.0 - 2026-12-14
 
