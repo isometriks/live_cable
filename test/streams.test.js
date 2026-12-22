@@ -629,7 +629,7 @@ describe('collection streams', () => {
       return {
         element,
         untouched: touch(element),
-        send: (...list) => handlers.received({ _refresh: { h: 'markup', p: [null, { o: list }, null] } }),
+        send: (...list) => handlers.received({ _refresh: { h: 'markup', p: [null, { o: list }, null] }, _reply: false }),
       }
     }
 
@@ -660,6 +660,23 @@ describe('collection streams', () => {
         expect(select.options.length).toBe(3)
         expect(select.selectedIndex, String(title)).toBe(0)
       }
+    })
+
+    it('keeps the picked option when a row of the select updates, unless the server selects another', () => {
+      const { element, send } = mountMarkup('<select live-stream="messages">', ['<option id="', '"', '>', '</option>'], '</select>',
+        stream([[key(1), '', 'One'], [key(2), '', 'Two'], [key(3), '', 'Three']]))
+      const select = element.querySelector('select')
+      select.selectedIndex = 1
+
+      send(['u', key(3), [key(3), '', 'Three!']])
+      expect(select.selectedIndex).toBe(1)
+
+      send(['u', key(2), [key(2), '', 'Two!']])
+      expect(select.selectedIndex).toBe(1)
+      expect(select.options[1].text).toBe('Two!')
+
+      send(['u', key(3), [key(3), ' selected', 'Three!']])
+      expect(select.selectedIndex).toBe(2)
     })
 
     it('parses options in context', () => {

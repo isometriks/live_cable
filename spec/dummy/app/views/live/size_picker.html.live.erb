@@ -1,0 +1,7 @@
+<div>
+  <select data-testid="size">
+    <% sizes.each do |size, label| %>
+      <option live-key="<%= size %>" value="<%= size %>"><%= label %></option>
+    <% end %>
+  </select>
+</div>

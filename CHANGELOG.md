@@ -87,6 +87,12 @@ turns a 0.7 page away.
   it rendered again.** The render context a component keeps between renders
   held every child result its last render sent. It now lets them go once they
   are in the frame. (gem)
+- **When an update reached one option of a select rendered by a keyed loop,
+  the select went blank and lost what the user had picked.** morphdom
+  deselects every option before it morphs one, for its handler of the select
+  to choose again, and a frame of row ops morphs the option alone. The client
+  now selects the picked option again, unless the server newly marks another
+  as `selected`. (npm)
 
 ## 0.7.0 - 2026-12-14
 

@@ -363,6 +363,29 @@ function restoreFocus(focused, selection) {
 }
 
 /**
+ * Morph a row, keeping what the user picked when it is an option of a select.
+ * morphdom deselects every option before it morphs one, for its handler of
+ * the select to choose again, which morphing a single row never reaches.
+ * @param {Element} row
+ * @param {Element} built - The row as rendered now
+ * @param {function(): Element} morph
+ * @returns {Element} The morphed row
+ */
+function keepingChoice(row, built, morph) {
+  const select = row.matches('option, optgroup') ? row.closest('select:not([multiple])') : null
+  const chosen = select?.selectedOptions[0]
+  const marked = (element) => element.matches('option[selected]') || element.querySelector('option[selected]') !== null
+  const keep = chosen && (marked(row) || !marked(built))
+  const morphed = morph()
+
+  if (keep && chosen.isConnected) {
+    chosen.selected = true
+  }
+
+  return morphed
+}
+
+/**
  * Whether the template renders a value for the field.
  * @param {HTMLInputElement|HTMLTextAreaElement} field
  * @returns {boolean}
@@ -1790,7 +1813,7 @@ class Subscription {
         }
         return row
       },
-      morphRow: (fromEl, toEl) => morphdom(fromEl, toEl, this.#morphOptions(morphing)),
+      morphRow: (fromEl, toEl) => keepingChoice(fromEl, toEl, () => morphdom(fromEl, toEl, this.#morphOptions(morphing))),
       rendered: liveId => liveId in childResults,
     })
   }
