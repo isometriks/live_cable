@@ -282,6 +282,18 @@ RSpec.describe 'reactive_query' do
       expect(totals.rendered).to have_css('[data-testid="open-count"]', text: '4 open')
     end
 
+    it 'refreshes a query that only a render callback reads, each time its result changes' do
+      tally = live_mount('chore_tally')
+      totals = Array.new(3) do
+        Chore.create!(name: 'New', list: 'home')
+        tally.receive_stream('chores', nil)
+        tally.rendered.find('[data-testid="total"]').text.to_i
+      end
+
+      expect(totals).to eq([totals.first, totals.first + 1, totals.first + 2])
+      expect(totals.last).to eq(Chore.where(list: 'home').count)
+    end
+
     it 'refreshes every query when given no names' do
       totals = live_mount('chore_totals')
 
