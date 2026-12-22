@@ -1070,11 +1070,22 @@ module LiveCable
         return live_call_key_code(element, variables) if element.is_a?(Herb::AST::ERBContentNode)
         return unless element.is_a?(Herb::AST::HTMLElementNode)
 
-        attribute = element.open_tag.children.grep(Herb::AST::HTMLAttributeNode).find do |candidate|
-          KEY_ATTRIBUTES.include?(attribute_name(candidate))
-        end
-
+        attribute = key_attribute(element)
         attribute && attribute_value_code(attribute, variables)
+      end
+
+      # @param element [Herb::AST::HTMLElementNode]
+      # @return [Herb::AST::HTMLAttributeNode, nil] Its live-key or id
+      def key_attribute(element)
+        open_tag_attributes(element).find { |attribute| KEY_ATTRIBUTES.include?(attribute_name(attribute)) }
+      end
+
+      # @param element [Herb::AST::HTMLElementNode]
+      # @return [Array<Herb::AST::HTMLAttributeNode>] None when its open tag is a conditional
+      def open_tag_attributes(element)
+        return [] unless element.open_tag.is_a?(Herb::AST::HTMLOpenTagNode)
+
+        element.open_tag.children.grep(Herb::AST::HTMLAttributeNode)
       end
 
       # The key of a row that is only a live(...) call: the live id of the
