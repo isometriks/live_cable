@@ -44,6 +44,7 @@ Dummy::Application.routes.draw do
   get '/ticker', to: 'home#ticker'
   get '/composer', to: 'home#composer'
   get '/reactive_inputs', to: 'home#reactive_inputs'
+  get '/size_picker', to: 'home#size_picker'
   get '/live_partials', to: 'home#live_partials'
   get '/chores', to: 'home#chores'
   get '/focus_test', to: 'home#focus_test'

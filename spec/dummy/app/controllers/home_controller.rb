@@ -61,6 +61,7 @@ class HomeController < ApplicationController
   def ticker; end
   def composer; end
   def reactive_inputs; end
+  def size_picker; end
   def live_partials; end
   def chores; end
   def focus_test; end
