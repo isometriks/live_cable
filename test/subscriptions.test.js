@@ -113,7 +113,48 @@ describe('SubscriptionManager', () => {
   it('subscribes with the protocol it speaks, so the server can turn away what it would misread', () => {
     subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', buildController(buildElement()))
 
-    expect(createdSubscriptions[0].params.protocol).toBe(3)
+    expect(createdSubscriptions[0].params.protocol).toBe(4)
+  })
+
+  describe('a render that leaves out its unchanged parts', () => {
+    const root = (text) => `<div data-live-id-value="day-timer" data-live-component-value="timer">${text}`
+    const subscribed = () => {
+      const controller = buildController(buildElement())
+      subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', controller)
+      createdSubscriptions[0].handlers.received({
+        _refresh: { h: 'tpl', p: [root(''), '<b>one</b>', '<i>two</i>', '</div>'] }, _reply: false,
+      })
+
+      return controller
+    }
+
+    it('puts each part it brings at its index', () => {
+      const controller = subscribed()
+
+      createdSubscriptions[0].handlers.received({ _refresh: { h: 'tpl', p: { 2: '<i>changed</i>' } }, _reply: false })
+
+      expect(controller.element.innerHTML).toBe('<b>one</b><i>changed</i>')
+    })
+
+    it('updates only a child when it brings no parts', () => {
+      const child = (text) => `<p data-live-id-value="lap/1" data-live-component-value="lap">${text}</p>`
+      const controller = buildController(buildElement())
+      subscriptionManager.subscribe('day-timer', 'timer', 'blob-a', controller)
+      const { received } = createdSubscriptions[0].handlers
+      received({
+        _refresh: {
+          h: 'tpl',
+          p: [root('<h1>Laps</h1>'), '<LiveCable child-live-id="lap/1"></LiveCable>', '</div>'],
+          c: { 'lap/1': { h: 'lap', p: [child('first').slice(0, -4), '', '</p>'] } },
+        },
+        _reply: false,
+      })
+      expect(controller.element.textContent).toBe('Lapsfirst')
+
+      received({ _refresh: { h: 'tpl', c: { 'lap/1': { h: 'lap', p: { 1: ' again' } } } }, _reply: false })
+
+      expect(controller.element.textContent).toBe('Lapsfirst again')
+    })
   })
 
   it('subscribes with the src of the turbo-frame the component was loaded into', () => {

@@ -135,10 +135,10 @@ counter.perform(:noop)
 expect(counter.broadcasts(:_refresh)).to be_empty
 ```
 
-A `_refresh`'s `p` holds each changed part: an HTML string, or for a control
-block its values or a diff of them (see
-[Control Blocks](/guide/partial-rendering#control-blocks)). Assert on
-`rendered` or `rendered_html` rather than on the parts.
+In the harness, a `_refresh`'s `p` is a list with `nil` for each unchanged
+part. A changed one is an HTML string, or for a control block its values or a
+diff of them (see [Control Blocks](/guide/partial-rendering#control-blocks)).
+Assert on `rendered` or `rendered_html` rather than on the parts.
 
 A `_refresh` that answers the component's own message carries `_reply: true`;
 one it didn't ask for, from a stream callback or another component changing a

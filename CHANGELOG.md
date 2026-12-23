@@ -47,6 +47,11 @@ working, except where they relied on the old behaviour: (gem)
   name the stream twice, on the element and in the `live_stream_for` call
   inside it. The compiler now adds the attribute to the element from the call,
   so `<ul>` is enough. Templates that write it compile as before. (gem)
+- **An update sent a `null` for every part that hadn't changed.** On a
+  template with many parts that was often most of the message. An update now
+  carries only the parts that changed, keyed by their position. The server
+  picks the form from the protocol version the page subscribes with, so a tab
+  left open across the upgrade keeps working without a reload.
 
 ## 0.8.0 - 2026-12-22
 

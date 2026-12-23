@@ -26,11 +26,35 @@ import { builtRows, heldContainer, heldStreams, nodeAt, patchRows, rowOpLoops } 
 
 const consumer = createConsumer()
 
-// Sent on subscribe: 3 and up apply row ops the way collection streams need
-const PROTOCOL = 3
+// Sent on subscribe: 3 and up apply row ops the way collection streams need,
+// 4 and up take a render without its unchanged parts
+const PROTOCOL = 4
 
 // Keys of a _refresh frame
 const Frame = Object.freeze({ TEMPLATE: 'h', PARTS: 'p', STATICS: 's', CHILDREN: 'c' })
+
+/**
+ * Pads the parts of a render, and of the children it carries, with null where
+ * the server left out the unchanged ones.
+ * @param {Object|string} refresh
+ * @returns {Object|string} The refresh
+ */
+function padParts(refresh) {
+  if (typeof refresh === 'string') {
+    return refresh
+  }
+
+  const parts = refresh[Frame.PARTS] ?? {}
+
+  if (!Array.isArray(parts)) {
+    const length = Math.max(-1, ...Object.keys(parts).map(Number)) + 1
+    refresh[Frame.PARTS] = Array.from({ length }, (_, index) => parts[index] ?? null)
+  }
+
+  Object.values(refresh[Frame.CHILDREN] ?? {}).forEach(padParts)
+
+  return refresh
+}
 
 const CHILD_PLACEHOLDER = /<LiveCable child-live-id="([^"]+)"><\/LiveCable>/g
 const CHILD_COMMENT = /^live-cable-child (.+)$/
@@ -1505,7 +1529,7 @@ class Subscription {
       this.#handleStatus(data['_status'])
     } else if (data['_refresh']) {
       const legacy = !('_reply' in data)
-      this.#handleRefresh(data['_refresh'], { reply: legacy || data['_reply'] === true, legacy })
+      this.#handleRefresh(padParts(data['_refresh']), { reply: legacy || data['_reply'] === true, legacy })
     } else if (data['_error']) {
       this.#handleError(data['_error'])
     } else if (data['_ack']) {
