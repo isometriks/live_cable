@@ -7,6 +7,7 @@ vi.mock('@isometriks/live_cable/subscriptions', () => ({
   default: {
     subscribe: () => ({
       pendingCount: 0,
+      confirmed: true,
       send: (message) => sent.push(message),
       discardPending: () => 0,
     }),
@@ -381,6 +382,89 @@ describe('live controller', () => {
       expect(LiveController.confirm).toHaveBeenCalledOnce()
       expect(LiveController.confirm).toHaveBeenCalledWith('Publish?', document.querySelector('button'))
       expect(sent).toHaveLength(0)
+    })
+  })
+
+  describe('live-visible', () => {
+    let observers
+
+    class FakeIntersectionObserver {
+      constructor(callback) {
+        this.callback = callback
+        this.observed = new Set()
+        observers.push(this)
+      }
+
+      observe(element) { this.observed.add(element) }
+      unobserve(element) { this.observed.delete(element) }
+      report(isIntersecting) {
+        this.callback(Array.from(this.observed, (target) => ({ target, isIntersecting })))
+      }
+    }
+
+    beforeEach(() => {
+      observers = []
+      vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    async function mountList() {
+      await mount(`
+        <ul><li>1</li></ul>
+        <p data-live-target="visible" data-action="live:visible->live#action_$load" data-live-page-param='"2"'></p>
+      `, '["load"]')
+      const root = document.querySelector('[data-controller=live]')
+      return {
+        observer: observers.at(-1),
+        controller: application.getControllerForElementAndIdentifier(root, 'live'),
+        addRow: () => root.querySelector('ul').insertAdjacentHTML('beforeend', '<li>2</li>'),
+      }
+    }
+
+    it('calls the action as the element comes into view, with its params', async () => {
+      const { observer } = await mountList()
+
+      observer.report(false)
+      expect(sent).toHaveLength(0)
+
+      observer.report(true)
+      expect(sent.at(-1).messages).toEqual([{ _action: 'load', params: 'page=2' }])
+    })
+
+    it('calls it again when the reply added rows and left it in view', async () => {
+      const { observer, controller, addRow } = await mountList()
+      observer.report(true)
+
+      controller.finishLoading()
+      addRow()
+      observer.report(true)
+
+      expect(sent).toHaveLength(2)
+    })
+
+    it('stops when the reply added nothing, until it comes back into view', async () => {
+      const { observer, controller } = await mountList()
+      observer.report(true)
+
+      controller.finishLoading()
+      observer.report(true)
+      expect(sent).toHaveLength(1)
+
+      observer.report(false)
+      observer.report(true)
+      expect(sent).toHaveLength(2)
+    })
+
+    it('waits for the reply before calling it again', async () => {
+      const { observer, addRow } = await mountList()
+      observer.report(true)
+      addRow()
+
+      observer.report(false)
+      observer.report(true)
+
+      expect(sent).toHaveLength(1)
     })
   })
 

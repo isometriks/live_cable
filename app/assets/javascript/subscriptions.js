@@ -390,11 +390,19 @@ function restoreFocus(focused, selection) {
 }
 
 /**
+ * @param {Element} root
+ * @returns {Set<Element>} The elements that ask for focus
+ */
+function askingForFocus(root) {
+  return new Set(root.querySelectorAll('[live-focus]'))
+}
+
+/**
  * Focus the first element a reply brought that asks for it with live-focus,
  * or else what had focus before.
  * @param {Element} root - The component
  * @param {Set<Element>|null} asking - What asked before the reply; null for a
- *   render that is no reply, which moves no focus
+ *   render that moves no focus, such as one that is no reply
  * @param {Element|null} focused - What had focus before the page changed
  * @param {Array<number>|null} selection - Its selection then, for a typed field
  */
@@ -1162,6 +1170,8 @@ class Subscription {
   #pending = []
   /** @type {number} - The render count when the first in-flight message was sent */
   #renderCountAtSend = 0
+  /** @type {Set<Element>} - What asked for focus when the first in-flight message was sent */
+  #askingAtSend = new Set()
   /** @type {Map<string, *>} - The value last sent for each live-reactive name */
   #sentValues = new Map()
   /** @type {boolean} - Whether the server ended the subscription for good */
@@ -1301,6 +1311,7 @@ class Subscription {
     // What reactive writes sent is kept until the replies to them have all come
     if (this.#controller?.inFlight === 1) {
       this.#renderCountAtSend = this.#componentState.renderCount
+      this.#askingAtSend = askingForFocus(this.#controller.element)
       this.#sentValues.clear()
     }
 
@@ -1313,6 +1324,14 @@ class Subscription {
     if (!this.#confirmed || !this.#subscription.send(message)) {
       this.#pending.push(message)
     }
+  }
+
+  /**
+   * Whether a message would go out now, rather than be held.
+   * @returns {boolean}
+   */
+  get confirmed() {
+    return this.#confirmed
   }
 
   /**
@@ -1438,6 +1457,8 @@ class Subscription {
 
       this.#pending.shift()
     }
+
+    this.#controller?.rendered()
   }
 
   /**
@@ -1482,6 +1503,10 @@ class Subscription {
 
     for (let i = 0; i < lost; i++) {
       settled = this.#controller.finishLoading()
+    }
+
+    if (lost > 0) {
+      this.#controller.messagesLost()
     }
 
     return settled
@@ -1561,10 +1586,14 @@ class Subscription {
       const answered = this.#controller ? this.#awaitingReply() : null
 
       if (data['_rendered'] && missed && this.#controller?.inFlight === 1) {
-        this.#handleRefresh(null, { reply: true })
+        this.#handleRefresh(null, { reply: true, askingBefore: this.#askingAtSend })
       } else if (this.#controller?.finishLoading()) {
         this.catchUp(answered)
       }
+    }
+
+    if (data['_refresh'] && this.#controller?.inFlight === 0) {
+      this.#controller.rendered()
     }
 
     // Dispatch after the branch above so events attached to a refresh fire
@@ -1638,9 +1667,11 @@ class Subscription {
    *   component's own message, which ends its loading state
    * @param {boolean} [options.legacy] - Whether it came from a 0.4 server,
    *   which never answers an inline child
+   * @param {Set<Element>} [options.askingBefore] - What asked for focus before
+   *   the answered message, when its render is already on the page
    * @private
    */
-  #handleRefresh(refresh, { reply = false, legacy = false, answered: given = null } = {}) {
+  #handleRefresh(refresh, { reply = false, legacy = false, answered: given = null, askingBefore = null } = {}) {
     // If we're getting a refresh we must be connected
     this.#handleStatus('subscribed')
 
@@ -1668,10 +1699,11 @@ class Subscription {
     // restores once the last one arrives - until then the morph below
     // preserves the pending elements so live-disable-with buttons can't be
     // clicked early.
+    const movesFocus = reply && this.#controller.movesFocus
     const finished = reply && this.#controller.finishLoading()
 
     const rootElement = this.#controller.element
-    const asking = reply ? new Set(rootElement.querySelectorAll('[live-focus]')) : null
+    const asking = movesFocus ? askingBefore ?? askingForFocus(rootElement) : null
     const stillLoading = this.#controller.isLoading
     const childResults = refresh?.[Frame.CHILDREN] || {}
     const sentValues = this.#sentValues

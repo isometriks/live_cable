@@ -75,6 +75,7 @@ class HomeController < ApplicationController
   def row_mover; end
   def helper_rows; end
   def note_pad; end
+  def long_list; end
 
   def page_context_submitted
     render plain: 'submitted'

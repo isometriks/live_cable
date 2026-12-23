@@ -422,6 +422,24 @@ def load_older(_params)
 end
 ```
 
+Load the next page from a button, or as the top of the list scrolls into view,
+with [`live-visible`](/guide/actions-events#loading-more-on-scroll-with-live-visible):
+
+```ruby
+reactive :ready, -> { false }
+
+after_connect { self.ready = true }
+```
+
+```erb
+<% if has_older %>
+  <p <% if ready %>live-visible="load_older"<% end %>>Loading older messages…</p>
+<% end %>
+```
+
+`ready` keeps it out of the page load, which is at the top of the list until
+your JavaScript scrolls it to the newest message.
+
 A room switch starts the new room over before its reset:
 `self.oldest_id = first_page_start` and `self.has_older = true`, then
 `stream_reset :messages`.

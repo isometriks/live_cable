@@ -1,0 +1,11 @@
+<div>
+  <p data-testid="loads"><%= loads %></p>
+  <ul>
+    <% shown.times do |n| %>
+      <li live-key="<%= n %>" style="height: 40px">Row <%= n + 1 %></li>
+    <% end %>
+  </ul>
+  <% if more? %>
+    <p live-visible="load_more">Loading more</p>
+  <% end %>
+</div>

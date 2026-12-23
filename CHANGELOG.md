@@ -92,6 +92,8 @@ an ordinary form does, so an action whose form uses `f.submit` also gets
   share a form. (npm)
 - **`live-focus`** on an element gives it focus when the reply to an action
   adds it, as when Edit replaces a title with a field. (npm)
+- **`live-visible="load_more"`** calls an action when its element scrolls into
+  view, for lists that load more as they are scrolled. (npm)
 
 ### Fixed
 

@@ -66,6 +66,7 @@ Dummy::Application.routes.draw do
   get '/row_mover', to: 'home#row_mover'
   get '/helper_rows', to: 'home#helper_rows'
   get '/note_pad', to: 'home#note_pad'
+  get '/long_list', to: 'home#long_list'
 
   get '/turbo/frame', to: 'turbo#frame'
   get '/turbo/stream', to: 'turbo#stream'

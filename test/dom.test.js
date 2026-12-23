@@ -10,6 +10,17 @@ describe('DOM', () => {
   })
 
   describe('mutate', () => {
+    it('transforms live-visible into a target that calls the action', () => {
+      element.setAttribute('live-visible', 'load_more')
+      element.setAttribute('live-value-page', '2')
+      DOM.mutate(element)
+
+      expect(element.hasAttribute('live-visible')).toBe(false)
+      expect(element.getAttribute('data-live-target')).toBe('visible')
+      expect(element.getAttribute('data-action')).toBe('live:visible->live#action_$load_more')
+      expect(element.getAttribute('data-live-page-param')).toBe('"2"')
+    })
+
     describe('live-id transformation', () => {
       it('transforms live-id to data-live-id-value', () => {
         element.setAttribute('live-id', 'test-123')

@@ -27,7 +27,7 @@ function insertTime(size) {
   element.setAttribute('data-live-component-value', 'feed')
   document.body.appendChild(element)
   subscriptionManager.subscribe(id, 'feed', '', {
-    element, statusValue: 'disconnected', isLoading: false, inFlight: 0, finishLoading: () => false, resetLoading() {},
+    element, statusValue: 'disconnected', isLoading: false, inFlight: 0, finishLoading: () => false, rendered() {}, messagesLost() {}, movesFocus: true, resetLoading() {},
   })
   const handlers = created.at(-1)
   const rows = Array.from({ length: size }, (_, index) => row(index))

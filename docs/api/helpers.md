@@ -294,7 +294,7 @@ with `live-stream` and no `live_stream_for` fails to compile.
 
 ## Custom Attributes Reference
 
-LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-confirm`, `live-focus`, `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable.
+LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-visible`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-confirm`, `live-focus`, `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable.
 
 ### `live-action`
 
@@ -400,6 +400,21 @@ Focuses the element when the reply to the component's own message adds it to the
 ```
 
 See [Moving Focus with `live-focus`](/guide/actions-events#moving-focus-with-live-focus).
+
+### `live-visible`
+
+Calls an action when the element scrolls into view, for a list that loads more as its end is reached.
+
+**Syntax:** `live-visible="action_name"`
+
+**Example:**
+```erb
+<% if more? %>
+  <p live-visible="load_more">Loading more…</p>
+<% end %>
+```
+
+See [Loading More on Scroll with `live-visible`](/guide/actions-events#loading-more-on-scroll-with-live-visible).
 
 ### `live-disable-with`
 

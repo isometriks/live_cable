@@ -42,7 +42,7 @@ end
 Only methods explicitly listed in `actions` can be called from the frontend. This prevents unauthorized access to internal component methods.
 :::
 
-A subclass inherits its parent's `actions`. One that lists its own allows only those, so repeat the parent's to add to them:
+A subclass inherits its parent's `actions`, except any it makes private. One that lists its own allows only those, so repeat the parent's to add to them:
 
 ```ruby
 module Live
@@ -331,13 +331,17 @@ Add `live-confirm` with a question to have the user agree before anything is sen
 <button live-action="delete" live-value-id="<%= todo.id %>" live-confirm="Delete this todo?">Delete</button>
 ```
 
-On a `live-form` it asks each time the form would send. On a submit button inside the form it asks only for that button, in place of the form's own question. A blank value asks nothing, so the question can be conditional: `live-confirm="<%= 'Discard changes?' if dirty %>"`. `live-reactive` fields don't ask.
+On a `live-form` it asks at each event that would send the form, before any `live-debounce`. On a submit button inside the form it asks only for that button, in place of the form's own question. A blank value asks nothing, on a button even when its form has a question, so the question can be conditional: `live-confirm="<%= 'Discard changes?' if dirty %>"`. `live-reactive` fields don't ask.
+
+Put it on buttons and forms. A checkbox or select has already changed by the time it asks, and stays changed if the answer is no.
 
 It uses the browser's `confirm` box. To use a dialog of your own, replace `LiveController.confirm` where you register the controller. It gets the question and the element, and returns `true` or `false`, or a promise of one:
 
 ```javascript
 LiveController.confirm = (message, element) => myDialog.ask(message)
 ```
+
+What is sent is what the page held when the question was asked. Until the promise settles, the same element doesn't ask again, so settle it however the dialog closes.
 
 ### Moving Focus with `live-focus`
 
@@ -357,7 +361,57 @@ When an action replaces the button that was clicked, the browser drops focus to 
 
 Clicking Edit puts the cursor in the field, and saving puts focus back on Edit.
 
-An element takes focus when it arrives, or gains the attribute, in the reply to a message this component sent. One that was already there doesn't take it again. A render someone else caused, such as a broadcast, never moves focus, and neither does the page load; use `autofocus` for that. If a reply brings several, the first gets it.
+An element takes focus when it arrives, or gains the attribute, in the reply to an action this component called. One that was already there doesn't take it again. The reply to a `live-reactive` field or to `live-visible` doesn't move focus, so typing and scrolling aren't interrupted. A render someone else caused, such as a broadcast, never moves focus, and neither does the page load; use `autofocus` for that. If a reply brings several, the first gets it.
+
+### Loading More on Scroll with `live-visible`
+
+`live-visible` calls an action when its element scrolls into view. Put it on an element after a list, and render that element only while there is more to load:
+
+```erb
+<ul>
+  <% posts.each do |post| %>
+    <li id="<%= dom_id(post) %>"><%= post.title %></li>
+  <% end %>
+</ul>
+
+<% if more? %>
+  <p live-visible="load_more">Loading more…</p>
+<% end %>
+```
+
+```ruby
+reactive :limit, -> { 20 }
+
+actions :load_more
+
+def posts = Post.order(id: :desc).limit(limit)
+
+def more? = limit < Post.count
+
+def load_more
+  self.limit += 20
+end
+```
+
+It takes `live-value-*` params, as `live-action` does, and sends one message at a time. If the element is still in view after the reply, because the rows didn't fill the screen, the action runs again, but only if the number of elements in the component changed. An action that finds nothing more to show runs once, not in a loop.
+
+While the element stays in view, a broadcast that adds or removes elements makes the action run again too. Use it to load more, not for something that should happen once, such as marking a chat read.
+
+The page load counts as soon as it connects. A list that JavaScript scrolls to its end, such as a chat, is at its top until then, so the element at its top would load a page straight away. Leave the attribute off until the component has connected:
+
+```ruby
+reactive :ready, -> { false }
+
+after_connect { self.ready = true }
+```
+
+```erb
+<% if more? %>
+  <p <% if ready %>live-visible="load_older"<% end %>>Loading older messages…</p>
+<% end %>
+```
+
+For a list long enough to page through, a [collection stream](/guide/collection-streams#loading-older-messages) sends only the new rows. The same attribute works there, at the top of a chat for older messages too.
 
 ### The `live-reactive` Attribute
 
