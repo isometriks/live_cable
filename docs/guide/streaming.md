@@ -35,7 +35,7 @@ end
 
 ```erb
 <div>
-  <ul live-stream="messages">
+  <ul>
     <%= live_stream_for :messages do |message| %>
       <li><%= message['text'] %></li>
     <% end %>
@@ -195,7 +195,7 @@ end
 ```erb
 <div>
   <div class="chat-room">
-    <div class="messages" live-stream="messages">
+    <div class="messages">
       <%= live_stream_for :messages do |message| %>
         <div class="message">
           <strong><%= message['user']['first_name'] %></strong>

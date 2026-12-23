@@ -6,6 +6,15 @@ The Ruby gem (`live_cable`) and the npm package (`@isometriks/live_cable`) are
 released together and share a single version number. Entries below note which
 side of the pair a change affects when it isn't both.
 
+## Unreleased
+
+### Changed
+
+- **A stream's container no longer needs `live-stream`.** The template had to
+  name the stream twice, on the element and in the `live_stream_for` call
+  inside it. The compiler now adds the attribute to the element from the call,
+  so `<ul>` is enough. Templates that write it compile as before. (gem)
+
 ## 0.8.0 - 2026-12-16
 
 ### Upgrading from 0.7

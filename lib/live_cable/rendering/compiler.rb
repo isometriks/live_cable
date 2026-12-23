@@ -52,7 +52,7 @@ module LiveCable
 
       # Where the browser's parser would move rows out of their container
       STREAM_CONTAINER_TAGS = {
-        'table' => 'the browser moves rows out of a <table>: put live-stream on its <tbody>',
+        'table' => 'the browser moves rows out of a <table>: put the call in its <tbody>',
         'p' => 'a <p> can only hold inline content: use a <div>',
       }.freeze
       FOREIGN_TAGS = %w[svg math].freeze
@@ -76,6 +76,7 @@ module LiveCable
         @enclosing = []
         @stream_sites = {}
         @stream_containers = {}.compare_by_identity
+        @unnamed_containers = {}.compare_by_identity
         @row_root = nil
         @unsupported = nil
         @next_tag = nil
@@ -148,19 +149,25 @@ module LiveCable
         super
       end
 
-      # A stream row's root element gets the row's key as its id, first
+      # A stream row's root element gets the row's key as its id, and a stream's
+      # container its live-stream, each first
       #
       # @param node [Herb::AST::HTMLOpenTagNode]
       # @return [void]
       def visit_html_open_tag_node(node)
-        return super unless row_root.equal?(node)
+        stream = unnamed_containers.delete(node)
+        return super unless stream || row_root.equal?(node)
 
-        self.row_root = nil
         add_text(node.tag_opening&.value || '<')
         add_text(node.tag_name.value)
-        add_text(' id="')
-        add_expression_with_escaping(Streams::KEY, should_escape_output?('<%='))
-        add_text('"')
+        if stream
+          add_text(" live-stream=\"#{stream}\"")
+        else
+          self.row_root = nil
+          add_text(' id="')
+          add_expression_with_escaping(Streams::KEY, should_escape_output?('<%='))
+          add_text('"')
+        end
         visit_all(node.children)
         add_text(node.tag_closing&.value || '>')
       end
@@ -416,6 +423,10 @@ module LiveCable
       # @return [Hash{Herb::AST::ERBBlockNode=>Herb::AST::HTMLElementNode}]
       #   Each stream call whose container has been checked, until it is visited
       attr_reader :stream_containers
+
+      # @return [Hash{Herb::AST::HTMLOpenTagNode=>String}] The open tags to give
+      #   a live-stream attribute, and the stream each one holds
+      attr_reader :unnamed_containers
 
       # @return [String, nil] Why the last block couldn't be built as a tree
       attr_accessor :unsupported
@@ -760,8 +771,8 @@ module LiveCable
       def visit_stream(node, call)
         check_stream_placement!(call)
         unless stream_containers.delete(node)
-          call.error!("live_stream_for :#{call.name} must be the only content of an element with " \
-                      "live-stream=\"#{call.name}\", such as <ul live-stream=\"#{call.name}\">")
+          call.error!("live_stream_for :#{call.name} must be the only content of the element " \
+                      'around it, such as a <ul>')
         end
 
         if (other = stream_sites[call.name])
@@ -814,8 +825,9 @@ module LiveCable
         call.error!("stream :#{call.name} can't sit inside #{where} (#{construct.location}): #{reason}")
       end
 
-      # The element whose sole content is a stream is its container. Its
-      # live-stream attribute must name the stream, statically.
+      # The element whose sole content is a stream is its container. It gets a
+      # live-stream attribute naming the stream; one the template writes must
+      # name it, statically.
       #
       # @param node [Herb::AST::HTMLElementNode]
       # @raise [CompileError]
@@ -852,17 +864,16 @@ module LiveCable
                     "can't use a <#{tag}> as its container: #{reason}"
                   elsif (foreign = (element_stack + [tag]).find { |ancestor| FOREIGN_TAGS.include?(ancestor) })
                     "can't sit inside <#{foreign}>: its rows would be parsed as #{foreign.upcase} elements"
-                  elsif attribute.nil?
-                    "needs its container, <#{tag}>, to have live-stream=\"#{name}\""
-                  elsif (value = static_attribute_value(attribute)).nil?
+                  elsif attribute && (value = static_attribute_value(attribute)).nil?
                     "needs a static live-stream on its container, written live-stream=\"#{name}\""
-                  elsif value != name
+                  elsif attribute && value != name
                     "is in <#{tag} live-stream=\"#{value}\">: its live-stream must be \"#{name}\""
                   end
 
         raise CompileError, "#{at}: stream :#{name} #{problem}" if problem && name
 
         stream_containers[stream] = node
+        unnamed_containers[open_tag] = name if name && !attribute
       end
 
       # @param open_tag [Herb::AST::Node]

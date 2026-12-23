@@ -13,7 +13,7 @@ structured:
   live/cart_filter.html.live.erb: cd9b8067c429efaac28f151e16bd6adb82ddb337ca07ff8eec724e8796f76458
   live/cart_list.html.live.erb: 4608c32c7bd1aa5e4f19cffdf30e119a458af944bd38dfa018f685f3a7ef1b55
   live/chat/_message.html.live.erb: b1736022cb7d4b8c395d1946b893d5096b7b1c3e90e01035dd66c15cbd57331a
-  live/chat.html.live.erb: e7edd85892b6f1c5ca2cb41177fa2357f9ce827f6f07baf0e3fa0a5d3dbd9614
+  live/chat.html.live.erb: b2b6354e1baef2c9618fe1a3bf46dcc3ad03b2c8f1bbad2afaafbabde75ddfea
   live/chat_test.html.live.erb: b5fb7c6ea759be2c70fbceafa844d181a37ddefe9bb2fecde47ca614cb6febdb
   live/checklist.html.live.erb: 6978dc626a6f36fabe7c6c0fd9c077f287b9c5b899f49178914d3dcd24e17e75
   live/child.html.live.erb: c9fdac63188d926548c0f22bfccb3a5e676f1cf77b2c8cfd036bc76579ea05c6

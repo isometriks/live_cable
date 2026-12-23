@@ -69,11 +69,10 @@ end
 ### `stream(name, initial = nil, dom_id: nil, limit: nil, keep: nil)`
 
 Declare a collection stream: a list whose rows the server doesn't keep. A
-template renders it with `live_stream_for`, as the only content of an element
-whose `live-stream` attribute is the stream's name:
+template renders it with `live_stream_for`, as the only content of an element:
 
 ```erb
-<ul live-stream="messages">
+<ul>
   <%= live_stream_for :messages do |message| %>
     <li><%= message.body %></li>
   <% end %>

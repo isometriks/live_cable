@@ -66,7 +66,7 @@ end
 <%# app/views/live/chat.html.live.erb %>
 <div class="chat">
   <% if expanded %>
-    <ul class="messages" live-stream="messages">
+    <ul class="messages">
       <%= live_stream_for :messages do |message| %>
         <li class="message"><strong><%= message.author_name %></strong> <%= message.body %></li>
       <% end %>
@@ -119,7 +119,7 @@ rows to read, count or enumerate. The full list of arguments is in the
 ## The Template
 
 ```erb
-<ul class="messages <%= density %>" live-stream="messages">
+<ul class="messages <%= density %>">
   <%= live_stream_for :messages do |message| %>
     <li class="message"><%= message.body %></li>
   <% end %>
@@ -131,11 +131,12 @@ rules and names the file, the line and the fix when one is broken:
 
 - **The call** is an output tag (`<%=`), with the stream's name as a Symbol and
   a `do` block taking one parameter, the row.
-- **The container** is the element the call sits directly in. It carries a
-  static `live-stream` attribute equal to the stream's name and holds nothing
-  but the call, whitespace and ERB comments. Its other attributes, `id`
-  included, may be dynamic. An element with `live-stream` and no call is an
-  error too.
+- **The container** is the element the call sits directly in. It holds nothing
+  but the call, whitespace and ERB comments. Its attributes, `id` included, may
+  be dynamic. LiveCable adds `live-stream="messages"` to it, which is how the
+  page finds the stream's rows. You can write that attribute yourself: it must
+  then be static and match the call, and an element that has it without a call
+  is an error.
 - **Not every element can be a container.** Use a `<tbody>`, not a `<table>`,
   because the browser moves rows out of a table; a `<div>`, not a `<p>`; and
   nothing inside `<svg>` or `<math>`. Write one open tag for the container, with
@@ -505,7 +506,7 @@ you send with [`dispatch_event`](/guide/server-events).
 A few things make a stream read well as a chat:
 
 ```erb
-<ol class="messages" live-stream="messages" role="log" aria-live="polite">
+<ol class="messages" role="log" aria-live="polite">
   <%= live_stream_for :messages do |message| %>
     <li class="message"><%= message.body %></li>
   <% end %>
@@ -615,7 +616,7 @@ end
 ```
 
 ```erb
-<ul live-stream="messages">
+<ul>
   <%= live_stream_for :messages do |message| %>
     <li><%= message.body %></li>
   <% end %>

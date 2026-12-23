@@ -458,8 +458,8 @@ RSpec.describe 'Compiling collection streams' do
       expect { renderer_for(partial, {}).render_changes(:all) }.to raise_error(
         LiveCable::Error,
         '`stream(:messages)` reads collection stream :messages as a list, but a stream holds no rows. ' \
-        'Render it with <%= live_stream_for :messages do |row| %>…<% end %> inside an element with ' \
-        'live-stream="messages"'
+        'Render it with <%= live_stream_for :messages do |row| %>…<% end %> as the only content ' \
+        'of an element'
       )
 
       own = partial_for('<div><%= stream(:video).url %></div>')
@@ -483,14 +483,26 @@ RSpec.describe 'Compiling collection streams' do
       compile_error(%(<div>\n#{open}<%= live_stream_for :messages do |m| %><li></li><% end %>#{close}</div>))
     end
 
-    it 'is the element the call is the sole content of, named by a static live-stream' do
+    it 'gets its live-stream from the call it holds' do
+      explicit = %(<div>\n<ul live-stream="messages" class="<%= density %>">) +
+                 %(<%= live_stream_for :messages do |m| %><li><%= m.body %></li><% end %></ul></div>)
+      implicit = explicit.sub(' live-stream="messages"', '')
+
+      expect(compile(implicit)).to eq(compile(explicit)).and include('live-stream=')
+    end
+
+    it 'adds live-stream inside a branch, and only to the container' do
+      code = compile(%(<div>\n<% if a %><ul><%= live_stream_for :messages do |m| %><li></li><% end %></ul><% end %>) +
+                     %(<ul><li>static</li></ul></div>))
+
+      expect(code.scan('live-stream').size).to eq(1)
+    end
+
+    it 'is the element the call is the sole content of, and a live-stream it writes is static and the same' do
       commented = %(<div>\n<ul live-stream="messages">\n  <%# rows %>\n  ) +
                   %(<%= live_stream_for :messages do |m| %><li></li><% end %>\n</ul></div>)
       expect(compile(commented)).to be_a(String)
 
-      expect(container_error('<ul>', '</ul>')).to eq(
-        "#{host}:2: stream :messages needs its container, <ul>, to have live-stream=\"messages\""
-      )
       expect(container_error('<ul live-stream="msgs">', '</ul>')).to eq(
         "#{host}:2: stream :messages is in <ul live-stream=\"msgs\">: its live-stream must be \"messages\""
       )
@@ -504,13 +516,10 @@ RSpec.describe 'Compiling collection streams' do
         "#{host}:2: an element with live-stream must contain nothing but its live_stream_for call (whitespace " \
         'and ERB comments aside)'
       )
-      expect(compile_error(%(<div>\n<%= live_stream_for :messages do |m| %><li></li><% end %></div>))).to eq(
-        "#{host}:1: stream :messages needs its container, <div>, to have live-stream=\"messages\""
-      )
       crowded = %(<div>\n<ul><li></li><%= live_stream_for :messages do |m| %><li></li><% end %></ul></div>)
       expect(compile_error(crowded)).to eq(
-        "#{host}:2: live_stream_for :messages must be the only content of an element with " \
-        'live-stream="messages", such as <ul live-stream="messages">'
+        "#{host}:2: live_stream_for :messages must be the only content of the element " \
+        'around it, such as a <ul>'
       )
     end
 
@@ -524,8 +533,10 @@ RSpec.describe 'Compiling collection streams' do
     it 'is not a table, a p, inside SVG, or opened conditionally' do
       expect(container_error('<table live-stream="messages">', '</table>')).to eq(
         "#{host}:2: stream :messages can't use a <table> as its container: the browser moves rows out of a " \
-        '<table>: put live-stream on its <tbody>'
+        '<table>: put the call in its <tbody>'
       )
+      expect(container_error('<table>', '</table>')).to include("can't use a <table> as its container")
+      expect(container_error('<svg><g>', '</g></svg>')).to include("can't sit inside <svg>")
       expect(container_error('<p live-stream="messages">', '</p>')).to include("can't use a <p> as its container")
       expect(container_error('<svg><g live-stream="messages">', '</g></svg>')).to eq(
         "#{host}:2: stream :messages can't sit inside <svg>: its rows would be parsed as SVG elements"

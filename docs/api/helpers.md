@@ -103,11 +103,11 @@ with `secret_key_base` and never reveals the values. See
 
 Renders a [collection stream](/guide/collection-streams) declared with
 [`stream`](/api/component#stream-name-initial-nil-dom-id-nil-limit-nil-keep-nil), as the
-only content of an element whose [`live-stream`](#live-stream) attribute is the
-stream's name. The block renders one row, and its parameter is the row:
+only content of an element, which gets a [`live-stream`](#live-stream) attribute
+naming the stream. The block renders one row, and its parameter is the row:
 
 ```erb
-<ul class="messages" live-stream="messages">
+<ul class="messages">
   <%= live_stream_for :messages do |message| %>
     <li class="message"><%= message.body %></li>
   <% end %>
@@ -120,8 +120,8 @@ file, the line and the fix, when:
 
 - it isn't an output tag, its name isn't a Symbol literal, or its `do` block
   doesn't take exactly one parameter;
-- its element doesn't carry a static `live-stream` equal to the name, holds
-  anything else, or is a `<table>`, a `<p>`, or inside `<svg>` or `<math>`;
+- its element holds anything else, has a `live-stream` that is dynamic or names
+  another stream, or is a `<table>`, a `<p>`, or inside `<svg>` or `<math>`;
 - it is inside a loop, a block helper, `begin`/`rescue`, or a block the
   compiler renders as HTML;
 - the template renders the stream twice;
@@ -271,21 +271,21 @@ In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body ren
 
 ### `live-stream`
 
-Marks the element that holds a collection stream's rows. Its value is the
-stream's name, written statically, and its only content is the stream's
-[`live_stream_for`](#live-stream-for) call:
+Marks the element that holds a collection stream's rows, so the page can find
+them. LiveCable adds it to the element around a
+[`live_stream_for`](#live-stream-for) call, so you don't need to write it:
 
 ```erb
-<tbody live-stream="entries">
+<tbody>
   <%= live_stream_for :entries do |entry| %>
     <tr><td><%= entry.description %></td></tr>
   <% end %>
 </tbody>
 ```
 
-Its other attributes may be dynamic. The page finds a stream's rows through it,
-so the attribute is reserved: an element with `live-stream` and no
-`live_stream_for` fails to compile.
+This renders `<tbody live-stream="entries">`. If you do write it, its value must
+be the stream's name, written statically. The attribute is reserved: an element
+with `live-stream` and no `live_stream_for` fails to compile.
 
 ## Custom Attributes Reference
 

@@ -179,7 +179,7 @@ module LiveCable
 
         raise LiveCable::Error, "`stream(:#{name})` reads collection stream :#{name} as a list, but a stream " \
                                 "holds no rows. Render it with <%= live_stream_for :#{name} do |row| %>…<% end %> " \
-                                "inside an element with live-stream=\"#{name}\""
+                                'as the only content of an element'
       end
 
       def with_buffer(&)

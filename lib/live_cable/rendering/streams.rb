@@ -6,7 +6,7 @@ module LiveCable
   module Rendering
     # Compile-time pieces of collection streams. A stream is written
     #
-    #   <ul live-stream="messages">
+    #   <ul>
     #     <%= live_stream_for :messages do |message| %>
     #       <li><%= message.body %></li>
     #     <% end %>

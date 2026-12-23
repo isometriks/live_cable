@@ -1266,7 +1266,7 @@ end
 
 ```erb
 <div>
-  <ul live-stream="messages">
+  <ul>
     <%= live_stream_for :messages do |message| %>
       <li><%= message['text'] %></li>
     <% end %>
@@ -1334,7 +1334,7 @@ When a broadcast is received:
 
 ## Collection Streams
 
-A collection stream is a list whose rows the server doesn't keep: chat messages, notifications, log lines. Declare it with its initial rows, render it inside an element named by `live-stream`, and change it a row at a time. Each change sends the page that one row, and the page patches it into the list without rebuilding the component.
+A collection stream is a list whose rows the server doesn't keep: chat messages, notifications, log lines. Declare it with its initial rows, render it as the only content of an element, and change it a row at a time. Each change sends the page that one row, and the page patches it into the list without rebuilding the component.
 
 ```ruby
 class Live::Chat < LiveCable::Component
@@ -1352,7 +1352,7 @@ end
 
 ```erb
 <div class="chat">
-  <ul class="messages" live-stream="messages">
+  <ul class="messages">
     <%= live_stream_for :messages do |message| %>
       <li><%= message.body %></li>
     <% end %>
