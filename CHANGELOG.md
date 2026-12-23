@@ -107,6 +107,9 @@ subclass with a list of its own still allows only that list. (gem)
 - **Buttons in a component that inherits from another were refused with
   "Unauthorized action".** Reactive variables were inherited but `actions`
   weren't. A subclass that lists none now has its parent's. (gem)
+- **The gem raised at boot in an application without Propshaft or
+  Sprockets.** It set up its assets without checking for a pipeline, which an
+  application that bundles the npm package may not have. (gem)
 
 ## 0.8.0 - 2026-12-22
 

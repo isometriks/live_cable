@@ -76,6 +76,8 @@ import "@isometriks/live_cable"  // Automatically starts DOM observer
 
 const application = Application.start()
 application.register("live", LiveController)
+
+export { application }
 ```
 
 The `live_cable` import automatically starts a DOM observer that watches for LiveCable components and transforms custom attributes (`live-action`, `live-form`, `live-reactive`, etc.) into Stimulus attributes.
@@ -98,6 +100,8 @@ Controller.blessings = [
 
 const application = Application.start()
 application.register("live", LiveController)
+
+export { application }
 ```
 
 This adds the `liveCableAction(action, params)` method to all your Stimulus controllers:

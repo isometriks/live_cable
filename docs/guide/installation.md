@@ -70,6 +70,8 @@ import "@isometriks/live_cable" // Automatically starts DOM observer
 
 const application = Application.start()
 application.register("live", LiveController)
+
+export { application }
 ```
 
 ### Enable LiveCable Blessing (Optional)
@@ -90,6 +92,8 @@ Controller.blessings = [
 
 const application = Application.start()
 application.register("live", LiveController)
+
+export { application }
 ```
 
 This adds the `liveCableAction(action, params)` method to all your Stimulus controllers:
@@ -108,7 +112,7 @@ export default class extends Controller {
 
 ## Step 4: Create Your First Component
 
-Create a component class at `app/live/counter.rb`:
+Create a component class at `app/live/counter.rb`. If `app/live` is new, restart the server, as Rails only looks for that directory when it boots:
 
 ```ruby
 module Live

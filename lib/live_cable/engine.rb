@@ -9,7 +9,9 @@ module LiveCable
       if live_component_dir.directory?
         Rails.autoloaders.main.push_dir(live_component_dir, namespace: Live)
       else
-        LiveCable.warn_once("[LiveCable] #{live_component_dir} does not exist; no components will be autoloaded.")
+        LiveCable.warn_once(
+          "[LiveCable] #{live_component_dir} does not exist, so no components are autoloaded. Create it, then restart."
+        )
       end
 
       # Add LiveCable to importmap (skip when using jsbundling/npm)
@@ -19,7 +21,8 @@ module LiveCable
     end
 
     initializer 'live_cable.assets_precompile' do |app|
-      app.config.assets.precompile << %w[live_cable/**/*.js]
+      # An application that bundles the npm package may have no asset pipeline
+      app.config.assets.precompile << %w[live_cable/**/*.js] if app.config.respond_to?(:assets)
     end
 
     initializer 'live_cable.renderer' do |_app|
