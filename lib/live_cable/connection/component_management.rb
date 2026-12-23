@@ -83,7 +83,7 @@ module LiveCable
         disconnect_component(component)
       rescue StandardError, ScriptError => error
         # Reported, not raised: the refusal already answers the message
-        Rails.error.report(error)
+        LiveCable.report_error(error, component:)
       end
 
       def remove_component(component)
@@ -142,7 +142,7 @@ module LiveCable
             leave(child)
           rescue StandardError, ScriptError => error
             # Reported, not raised: whatever let the child go did nothing wrong
-            Rails.error.report(error)
+            LiveCable.report_error(error, component: child)
           end
 
           release(grandchildren, destroy:)

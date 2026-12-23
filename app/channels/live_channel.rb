@@ -87,8 +87,8 @@ class LiveChannel < ActionCable::Channel::Base
       @component = nil
     rescue StandardError, ScriptError => error
       # ActionCable stops unsubscribing the socket's other channels at the first that raises
+      LiveCable.report_error(error, component:)
       @component = nil
-      Rails.error.report(error)
     end
   end
 
@@ -135,7 +135,7 @@ class LiveChannel < ActionCable::Channel::Base
   def disconnect_replaced(replaced)
     live_connection.disconnect_component(replaced)
   rescue StandardError, ScriptError => error
-    Rails.error.report(error)
+    LiveCable.report_error(error, component: replaced)
   end
 
   def ensure_live_connection

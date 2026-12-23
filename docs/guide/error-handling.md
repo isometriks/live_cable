@@ -42,7 +42,14 @@ In production (`verbose_errors` defaults to `false`), a generic message is shown
 An error occurred
 ```
 
-All errors are also reported via `Rails.error.report`, so they will appear in your configured error tracker (Sentry, Honeybadger, etc.) regardless of the `verbose_errors` setting.
+Whatever `verbose_errors` says, each error is written to the Rails log at the `error` level, with the component and the action it came from:
+
+```
+[LiveCable] RuntimeError in Live::MyComponent#do_something (my_component/7): something went wrong
+  app/live/my_component.rb:12:in 'do_something'
+```
+
+It is also reported via `Rails.error.report`, so it appears in your error tracker (Sentry, Honeybadger, etc.). The report's `context` has the `component`, its `live_id` and the `action`, which for a `live-reactive` write is the setter, such as `title=`. An error a [`rescue_from`](#handling-errors-with-rescue-from) handler takes is neither logged nor reported.
 
 ### Template lines
 

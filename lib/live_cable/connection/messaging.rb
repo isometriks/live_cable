@@ -71,10 +71,10 @@ module LiveCable
 
         true
       rescue LiveCable::Forbidden => e
-        handle_error(component, e)
+        handle_error(component, e, dispatch:)
         false
       rescue StandardError, ScriptError => e
-        rescue_error(component, e)
+        rescue_error(component, e, dispatch:)
       end
 
       private

@@ -122,7 +122,7 @@ RSpec.describe LiveChannel, type: :channel do
 
       subscribe(component: 'no_such_component', id: 'c1')
 
-      expect(Rails.error).to have_received(:report).with(an_instance_of(LiveCable::Error))
+      expect(Rails.error).to have_received(:report).with(an_instance_of(LiveCable::Error), context: a_kind_of(Hash))
       expect(transmissions.last['_error']).to include('LiveCable::Error')
     end
 
@@ -286,7 +286,8 @@ RSpec.describe LiveChannel, type: :channel do
       expect(live_connection.get_component('failing_disconnect/a')).to be_nil
       expect(live_connection.get_component('stream_test/b')).to be_nil
       expect(stream.live_connection).to be_nil
-      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'))
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'),
+        context: a_kind_of(Hash))
     end
   end
 
@@ -442,7 +443,8 @@ RSpec.describe LiveChannel, type: :channel do
 
       expect(replies.last).not_to have_key('_error')
       expect(live_connection.get_component('failing_disconnect/f1').count).to eq(2)
-      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'))
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'),
+        context: a_kind_of(Hash))
     end
   end
 

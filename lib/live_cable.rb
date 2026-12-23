@@ -58,6 +58,23 @@ module LiveCable
     end
   end
 
+  # Logs an error and hands it to Rails.error, each saying where it came from
+  #
+  # @api private
+  # @param error [Exception]
+  # @param component [LiveCable::Component, nil]
+  # @param dispatch [LiveCable::Dispatch, nil] the message being handled
+  # @return [void]
+  def self.report_error(error, component: nil, dispatch: nil)
+    context = { component: component&.class&.name, live_id: component&.live_id, action: dispatch&.label }.compact
+    source = [context[:component] || 'LiveCable', context[:action]].compact.join('#')
+    source += " (#{component.live_id})" if component
+    backtrace = Rails.backtrace_cleaner.clean(error.backtrace || []).presence || error.backtrace
+
+    logger.error(["[LiveCable] #{error.class} in #{source}: #{error.message}", *backtrace].join("\n  "))
+    Rails.error.report(error, context:)
+  end
+
   # @param string [String] A component's name, as in its live id
   # @return [Class, nil] the component class it names, if there is one
   def self.component_class(string)

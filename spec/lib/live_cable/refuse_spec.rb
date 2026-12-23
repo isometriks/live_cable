@@ -43,7 +43,8 @@ RSpec.describe 'Component#refuse!' do
     revocable.perform(:leave)
 
     expect(revocable.broadcasts.map(&:keys)).to eq([%i[_error _refused _reason]])
-    expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'))
+    expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'),
+      context: a_kind_of(Hash))
   end
 
   it 'is not offered to rescue_from' do

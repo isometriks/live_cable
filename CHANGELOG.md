@@ -83,6 +83,10 @@ A loop or condition inside a `tag.*`, `content_tag`, `form_with`, `form_for` or
   logged as one query string, and a `live-reactive` write as a separate name
   and value, so no filter matched them. Both are now logged under the field's
   own name. (gem)
+- **An error in a component left nothing in the log.** It went only to
+  `Rails.error`, so without an error tracker a failing action in production
+  couldn't be seen. It is now logged at the `error` level too, and both say
+  which component and action it came from. (gem)
 
 ## 0.8.0 - 2026-12-22
 
