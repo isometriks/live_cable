@@ -40,6 +40,12 @@ A loop or condition inside a `tag.*`, `content_tag`, `form_with`, `form_for` or
 - In development, a loop inside one that renders form fields without a row key
   now logs the unkeyed loop warning.
 
+A component with a plain `.html.erb` template no longer renders again each
+time its `.live.erb` parent does, only when its own state or the defaults its
+parent passes change, as a `.live.erb` child does. One whose template reads
+something LiveCable doesn't track, such as a query or the time, used to pick
+that up from its parent's renders. (gem)
+
 ### Changed
 
 - **A change inside a `tag.ul`, `content_tag` or `form_with` block resent all
@@ -87,6 +93,12 @@ A loop or condition inside a `tag.*`, `content_tag`, `form_with`, `form_for` or
   `Rails.error`, so without an error tracker a failing action in production
   couldn't be seen. It is now logged at the `error` level too, and both say
   which component and action it came from. (gem)
+- **A component with a plain `.html.erb` template went back to what it first
+  showed when its `.live.erb` parent changed.** The parent sent the child as
+  part of its own HTML and never heard of the child's later updates. The child
+  is now sent apart from its parent, as a `.live.erb` child is. A component
+  that such a template stops rendering is also disconnected now, instead of
+  staying on the connection. (gem)
 
 ## 0.8.0 - 2026-12-22
 
