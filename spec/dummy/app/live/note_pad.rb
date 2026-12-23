@@ -4,7 +4,16 @@ module Live
   class NotePad < LiveCable::Component
     reactive :notes, -> { %w[milk eggs] }
 
-    actions :remove
+    reactive :closed, -> { false }
+
+    actions :add, :remove
+
+    # @param params [ActionController::Parameters]
+    # @return [void]
+    def add(params)
+      notes << params[:note]
+      self.closed = params[:then] == 'close'
+    end
 
     # @param params [ActionController::Parameters]
     # @return [void]

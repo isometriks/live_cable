@@ -74,7 +74,7 @@ export default class extends Controller {
 
       this[`form_$${action}`] = ({ params, currentTarget, submitter }) => {
         this.#confirmed([submitter, currentTarget], () => {
-          this.#form(action, currentTarget, params)
+          this.#form(action, currentTarget, params, submitter)
         })
       }
     })
@@ -221,27 +221,27 @@ export default class extends Controller {
     return target.value
   }
 
-  #form(action, currentTarget, params) {
+  #form(action, currentTarget, params, submitter) {
     const { debounce, ...values } = params
 
     if (debounce) {
       this.#setDebounce(currentTarget, debounce, () => {
-        this.#sendForm(action, currentTarget, values)
-      }, this.#callMessage(this.#formParams(currentTarget, values), action))
+        this.#sendForm(action, currentTarget, values, submitter)
+      }, this.#callMessage(this.#formParams(currentTarget, values, submitter), action))
     } else {
-      this.sendForm(action, currentTarget, values)
+      this.sendForm(action, currentTarget, values, submitter)
     }
   }
 
-  sendForm(action, formEl, values = {}) {
+  sendForm(action, formEl, values = {}, submitter = null) {
     this.#clearDebounce(formEl)
-    this.#sendForm(action, formEl, values)
+    this.#sendForm(action, formEl, values, submitter)
   }
 
-  #sendForm(action, formEl, values) {
+  #sendForm(action, formEl, values, submitter) {
     // Serialize before starting the loading state - disabled controls
     // (live-disable-with) are excluded from FormData
-    const params = this.#formParams(formEl, values)
+    const params = this.#formParams(formEl, values, submitter)
 
     this.#loading.start(formEl)
 
@@ -250,10 +250,12 @@ export default class extends Controller {
     )
   }
 
-  #formParams(formEl, values) {
+  #formParams(formEl, values, submitter) {
     const params = new URLSearchParams()
+    // A debounced send may find the button gone from the form, which FormData refuses
+    const button = submitter?.form === formEl ? submitter : null
 
-    for (const [name, value] of new FormData(formEl)) {
+    for (const [name, value] of new FormData(formEl, button)) {
       if (!(value instanceof File)) {
         params.append(name, value)
       } else if (value.name !== '') {

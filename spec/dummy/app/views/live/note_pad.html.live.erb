@@ -7,4 +7,11 @@
       </li>
     <% end %>
   </ul>
+  <% unless closed %>
+    <form live-form="add">
+      <input name="note" aria-label="Note">
+      <button name="then" value="another">Add another</button>
+      <button name="then" value="close">Add and close</button>
+    </form>
+  <% end %>
 </div>

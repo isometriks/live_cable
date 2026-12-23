@@ -15,4 +15,16 @@ RSpec.describe 'Asking before an action, and what follows one', type: :system, j
     expect(page).to have_no_css('li', text: 'eggs')
     expect(page).to have_css('li', text: 'milk')
   end
+
+  it 'sends which button submitted a form' do
+    fill_in 'note', with: 'bread'
+    click_button 'Add another'
+    expect(page).to have_css('li', text: 'bread')
+    expect(page).to have_field('note')
+
+    fill_in 'note', with: 'jam'
+    click_button 'Add and close'
+    expect(page).to have_css('li', text: 'jam')
+    expect(page).to have_no_field('note')
+  end
 end

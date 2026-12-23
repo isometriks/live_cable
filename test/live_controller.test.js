@@ -234,6 +234,34 @@ describe('live controller', () => {
       expect(lastCall()).toEqual({ _action: 'save', params: 'title=x&item_id=5' })
     })
 
+    it('sends the name and value of the button that submitted it', async () => {
+      await mount(form(), '["save"]')
+      const formEl = document.querySelector('form')
+      formEl.insertAdjacentHTML('beforeend', `
+        <button name="then" value="close">Save</button>
+        <button name="then" value="another">Save and add another</button>
+      `)
+
+      formEl.lastElementChild.click()
+      expect(lastCall().params).toBe('title=x&then=another&item_id=5')
+
+      formEl.requestSubmit()
+      expect(lastCall().params).toBe('title=x&item_id=5')
+    })
+
+    it('sends a debounced form whose button has gone', async () => {
+      await mount(form('data-live-debounce-param="100"'), '["save"]')
+      const formEl = document.querySelector('form')
+      formEl.insertAdjacentHTML('beforeend', '<button name="then" value="close">Save</button>')
+      vi.useFakeTimers()
+
+      formEl.lastElementChild.click()
+      formEl.lastElementChild.remove()
+      vi.advanceTimersByTime(100)
+
+      expect(lastCall().params).toBe('title=x&item_id=5')
+    })
+
     it('leaves a chosen file out and says so', async () => {
       await mount(form(), '["save"]')
       const formEl = document.querySelector('form')

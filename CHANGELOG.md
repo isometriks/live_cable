@@ -51,6 +51,10 @@ it does reactive variables. Its clients can call them, so if a subclass left
 the list out to allow nothing, give it an empty one: a bare `actions`. A
 subclass with a list of its own still allows only that list. (gem)
 
+A `live-form` now sends the name and value of the button that submitted it, as
+an ordinary form does, so an action whose form uses `f.submit` also gets
+`params[:commit]`. (npm)
+
 ### Changed
 
 - **A change inside a `tag.ul`, `content_tag` or `form_with` block resent all
@@ -83,6 +87,9 @@ subclass with a list of its own still allows only that list. (gem)
 - **`live-confirm="Delete this?"`** asks before a `live-action` or `live-form`
   sends anything. Replace `LiveController.confirm` to use a dialog of your
   own. (npm)
+- **A `live-form` says which button submitted it.** A submit button's name and
+  value are sent with the fields, so "Save" and "Save and add another" can
+  share a form. (npm)
 
 ### Fixed
 

@@ -167,7 +167,7 @@ structured:
   live/lp_rows.html.live.erb: 6a8b7fcd9a9d858e794e66fc93a0970cc3df1a5f34e105b55dd0d26129deaba4
   live/lp_shell.html.live.erb: df00295272362c5dcc11eb3af5c341737138076de5e8f1fd4f850f91491be1a2
   live/nested_writes.html.live.erb: 7d401b91645da6c6a9090946dd5d09d97fab769624088e5e9624c28ef7b1610c
-  live/note_pad.html.live.erb: e14dfb313656376eedfe9b292a9dcdefa68a5eb342fa9bd4299fd209d46e2198
+  live/note_pad.html.live.erb: 0b1fd34b147983efbb33848f8abcbeeaac599b3002716de1694663d0ebc695c1
   live/notice_board.html.live.erb: 8e3199d1dadce4920e2efd3ae8468d46e56570c7e76a5cfe44bdaef8a7002460
   live/numbered_list.html.live.erb: 8f40164af462bcf7c8784876de37abd021efa3bf6e50d00d80cf1285dabce929
   live/page_context.html.live.erb: 1abf29a988c7bf46ed6a215cee7bad2b27b40575a3cc0c369efb1fecf5cdad9c
@@ -456,7 +456,7 @@ plain:
   live/lp_rows.html.live.erb: e8357af1503b010840f693c0dca94267819d3b3054ab013ab1f62977ea12abb4
   live/lp_shell.html.live.erb: df00295272362c5dcc11eb3af5c341737138076de5e8f1fd4f850f91491be1a2
   live/nested_writes.html.live.erb: 7d401b91645da6c6a9090946dd5d09d97fab769624088e5e9624c28ef7b1610c
-  live/note_pad.html.live.erb: a1969ebf4e1e6c33db3344b2362c88d3d06309cb589268b749e36f1911fcb2d2
+  live/note_pad.html.live.erb: 3b95341089a20a01fa0ff4f8b5f81bf2f8638b49182e6593b82f7a635178b04b
   live/notice_board.html.live.erb: 8e3199d1dadce4920e2efd3ae8468d46e56570c7e76a5cfe44bdaef8a7002460
   live/numbered_list.html.live.erb: 8f40164af462bcf7c8784876de37abd021efa3bf6e50d00d80cf1285dabce929
   live/page_context.html.live.erb: 1abf29a988c7bf46ed6a215cee7bad2b27b40575a3cc0c369efb1fecf5cdad9c
