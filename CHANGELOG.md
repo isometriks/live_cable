@@ -82,6 +82,12 @@ an ordinary form does, so an action whose form uses `f.submit` also gets
   picks the form from the protocol version the page subscribes with, so a tab
   left open across the upgrade keeps working without a reload.
 
+- **One busy page could slow down everyone else on the server.** Each message
+  and broadcast took a worker thread and then waited for the page's earlier
+  ones to finish, so a few slow actions on one page could hold every thread
+  in the pool. A page now uses one thread at a time, however much it has
+  waiting, and others get their turn in between. (gem)
+
 ### Added
 
 - **`live-confirm="Delete this?"`** asks before a `live-action` or `live-form`

@@ -11,8 +11,8 @@ class LiveChannel < ActionCable::Channel::Base
 
   before_subscribe :ensure_live_connection
 
-  # Each entry point below runs as its own job on ActionCable's worker pool,
-  # so each holds the connection's lock for the whole of its work - see
+  # Each entry point below runs in a job on ActionCable's worker pool, and so
+  # does the socket closing, so each holds the connection's lock for the whole of its work - see
   # LiveCable::Connection#synchronize.
 
   # @component is assigned as soon as the component is known, so a failure
@@ -101,6 +101,19 @@ class LiveChannel < ActionCable::Channel::Base
 
   # @return [LiveCable::Component, nil]
   attr_reader :component
+
+  # Queues a broadcast behind the socket's other work, where ActionCable would
+  # give it a job that holds a worker while it waits for the connection's lock
+  #
+  # @param broadcasting [String]
+  # @param user_handler [Proc]
+  # @param coder [#decode, nil]
+  # @return [Proc]
+  def worker_pool_stream_handler(broadcasting, user_handler, coder: nil)
+    handler = stream_handler(broadcasting, user_handler, coder:)
+
+    ->(message) { connection.enqueue_live_work { handler.call(message) } }
+  end
 
   # What ActionCable logs for a message, with form fields and reactive writes
   # under their own names, so config.filter_parameters applies to them

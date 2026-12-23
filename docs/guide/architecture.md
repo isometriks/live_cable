@@ -746,19 +746,20 @@ before a `stream_from` callback sees its component, and the reverse. A callback
 that reloads a collection from the database can't land between an action's
 save and the push that follows it.
 
-The jobs can start in any order, so LiveCable also queues a socket's
-`LiveChannel` messages, subscribes and unsubscribes as they are read, and each
-job runs the oldest one waiting. The server applies them in the order the
-client sent them: a burst of `live-reactive` updates followed by a submit, or
+LiveCable also queues a socket's `LiveChannel` messages, subscribes,
+unsubscribes and broadcasts as they arrive, and runs them oldest first, one job
+at a time. The server applies messages in the order the client sent them: a
+burst of `live-reactive` updates followed by a submit, or
 the messages a component held while the socket was down, can't overtake one
 another. Your own channels on the same socket are left to ActionCable as they
 were.
 
-What it costs: a job waiting on the lock holds a worker thread while it waits.
-Different connections still run in parallel, so this only matters when one
-connection is busy - a slow action and a stream of broadcasts to the same
-socket. If your actions are slow, raise `worker_pool_size` (and the database
-pool with it), or move the slow part to a job and let it broadcast back.
+One busy socket can't hold up the others: however much it has waiting, it uses
+one worker thread, and other sockets' work gets its turn between two pieces of
+its own. What a slow action does hold is that one thread, so four sockets each
+running one still fill the default pool. If your actions are slow, raise
+`worker_pool_size` (and the database pool with it), or move the slow part to a
+background job and let it broadcast back.
 
 Work you start on threads of your own - a `Thread.new` in `after_connect`,
 say - is outside all of this. Wrap anything it does to a component in

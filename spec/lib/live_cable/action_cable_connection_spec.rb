@@ -29,9 +29,14 @@ RSpec.describe LiveCable::ActionCableConnection do
     let(:jobs) { [] }
     let(:handled) { [] }
 
+    let(:pool) { ActionCable::Server::Worker.new(max_size: 1) }
+    let(:websocket) { instance_double(ActionCable::Connection::WebSocket, alive?: true) }
+
+    after { pool.halt }
+
     before do
-      allow(connection).to receive(:send_async) { |method, *args| jobs << [method, args] }
-      websocket = instance_double(ActionCable::Connection::WebSocket, alive?: true)
+      allow(connection).to receive(:worker_pool).and_return(pool)
+      allow(pool.executor).to receive(:post) { |&job| jobs << job }
       allow(connection).to receive(:websocket).and_return(websocket)
       allow(connection).to receive(:handle_channel_command) { |payload| handled << payload['data'] }
     end
@@ -40,50 +45,145 @@ RSpec.describe LiveCable::ActionCableConnection do
       { command: 'message', identifier: { channel: channel, id: 'x' }.to_json, data: data }.to_json
     end
 
-    def run_jobs(order)
-      order.each { |method, args| connection.send(method, *args) }
+    # Runs each job as the pool would, those posted meanwhile included
+    def run_jobs
+      jobs.shift.call while jobs.any?
     end
 
-    it 'runs LiveChannel commands in the order they arrived, whichever job starts first' do
+    it 'runs LiveChannel commands in the order they arrived, one job at a time' do
       %w[h he hel].each { |value| connection.receive(frame('LiveChannel', value)) }
+      expect(jobs.size).to eq(1)
 
-      run_jobs(jobs.reverse)
+      run_jobs
 
       expect(handled).to eq(%w[h he hel])
     end
 
-    it 'runs them one at a time when their jobs start together' do
-      %w[first second].each { |value| connection.receive(frame('LiveChannel', value)) }
-      started = Queue.new
-      release = Queue.new
-      allow(connection).to receive(:handle_channel_command) do |payload|
-        started << payload['data']
-        release.pop
-        handled << payload['data']
-      end
-
-      threads = jobs.reverse.map { |job| Thread.new { run_jobs([job]) } }
-      expect(started.pop).to eq('first')
-      sleep 0.05
-      expect(started).to be_empty
-
-      2.times { release << true }
-      threads.each(&:join)
+    it 'posts a job again for a command that arrives once the queue is empty' do
+      connection.receive(frame('LiveChannel', 'first'))
+      run_jobs
+      connection.receive(frame('LiveChannel', 'second'))
+      run_jobs
 
       expect(handled).to eq(%w[first second])
     end
 
-    it 'leaves other channels\' commands to ActionCable' do
-      connection.receive(frame('ChatChannel', 'LiveChannel'))
+    it 'goes on after a command that raises' do
+      allow(connection).to receive(:handle_channel_command) do |payload|
+        raise 'boom' if payload['data'] == 'bad'
 
-      expect(jobs).to eq([[:dispatch_websocket_message, [frame('ChatChannel', 'LiveChannel')]]])
+        handled << payload['data']
+      end
+      %w[bad good].each { |value| connection.receive(frame('LiveChannel', value)) }
+
+      run_jobs
+
+      expect(handled).to eq(%w[good])
+    end
+
+    it "goes on after one of the worker's own callbacks raises" do
+      attempts = 0
+      allow(pool).to receive(:invoke).and_wrap_original do |original, *args, **options|
+        raise 'executor hook' if (attempts += 1) == 1
+
+        original.call(*args, **options)
+      end
+      %w[lost second third].each { |value| connection.receive(frame('LiveChannel', value)) }
+
+      expect { run_jobs }.to raise_error('executor hook')
+      run_jobs
+      connection.receive(frame('LiveChannel', 'fourth'))
+      run_jobs
+
+      expect(handled).to eq(%w[second third fourth])
+    end
+
+    it 'posts again after a job that could not be posted' do
+      allow(pool.executor).to receive(:post).and_raise(ThreadError)
+      expect { connection.receive(frame('LiveChannel', 'first')) }.to raise_error(ThreadError)
+
+      allow(pool.executor).to receive(:post) { |&job| jobs << job }
+      connection.receive(frame('LiveChannel', 'second'))
+      run_jobs
+
+      expect(handled).to eq(%w[first second])
+    end
+
+    it 'keeps what a message holds out of the log when the socket closes first' do
+      log = StringIO.new
+      logger = ActionCable::Connection::TaggedLoggerProxy.new(ActiveSupport::TaggedLogging.new(Logger.new(log)),
+        tags: [])
+      allow(connection).to receive(:logger).and_return(logger)
+      connection.receive(frame('LiveChannel', 'hunter2'))
+      allow(websocket).to receive(:alive?).and_return(false)
+
+      run_jobs
+
+      expect(log.string).to include('after the WebSocket was closed')
+      expect(log.string).not_to include('hunter2')
+    end
+
+    it 'drops what is waiting when the pool stops taking jobs, as ActionCable does' do
+      %w[first second third].each { |value| connection.receive(frame('LiveChannel', value)) }
+      allow(pool.executor).to receive(:post).and_raise(Concurrent::RejectedExecutionError)
+
+      run_jobs
+
+      expect(handled).to eq(%w[first])
+    end
+
+    it 'leaves other channels\' commands to ActionCable' do
+      expect(connection).to receive(:send_async).with(:dispatch_websocket_message, frame('ChatChannel', 'LiveChannel'))
+
+      connection.receive(frame('ChatChannel', 'LiveChannel'))
     end
 
     it 'leaves a frame it cannot read to ActionCable' do
-      connection.receive('LiveChannel?')
+      expect(connection).to receive(:send_async).with(:dispatch_websocket_message, 'LiveChannel?')
 
-      expect(jobs).to eq([[:dispatch_websocket_message, ['LiveChannel?']]])
+      connection.receive('LiveChannel?')
     end
+  end
+
+  describe 'on the worker pool' do
+    let(:pool) { ActionCable::Server::Worker.new(max_size: 2) }
+
+    after { pool.halt }
+
+    # @return [ApplicationCable::Connection]
+    def socket
+      ApplicationCable::Connection.new(ActionCable.server, Rack::MockRequest.env_for('/cable')).tap do |connection|
+        allow(connection).to receive(:worker_pool).and_return(pool)
+      end
+    end
+
+    it "lets another socket's work in while one has a backlog" do
+      done = Queue.new
+      busy = socket
+      other = socket
+
+      4.times { |n| busy.enqueue_live_work { sleep(0.05) && (done << "busy #{n}") } }
+      other.enqueue_live_work { done << 'other' }
+
+      expect(Array.new(5) { done.pop(timeout: 5) }).to eq(['other', 'busy 0', 'busy 1', 'busy 2', 'busy 3'])
+    end
+  end
+
+  it 'queues a broadcast behind the commands already waiting' do
+    jobs = []
+    pool = instance_double(ActionCable::Server::Worker, executor: Concurrent::ImmediateExecutor.new)
+    allow(pool).to receive(:invoke) { |receiver, method, work, **| receiver.send(method, work) }
+    allow(pool.executor).to receive(:post) { |&job| jobs << job }
+    allow(connection).to receive(:worker_pool).and_return(pool)
+    handled = []
+    channel = LiveChannel.new(connection, 'live')
+    receive_broadcast = channel.send(:worker_pool_stream_handler, 'chat', ->(message) { handled << message })
+
+    connection.enqueue_live_work { handled << 'command' }
+    receive_broadcast.call('broadcast')
+    jobs.shift.call while jobs.any?
+
+    expect(handled).to eq(%w[command broadcast])
   end
 
   it 'declares no identifier of its own' do
