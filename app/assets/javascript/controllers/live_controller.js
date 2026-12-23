@@ -222,7 +222,18 @@ export default class extends Controller {
   }
 
   #formParams(formEl, values) {
-    const params = new URLSearchParams(new FormData(formEl))
+    const params = new URLSearchParams()
+
+    for (const [name, value] of new FormData(formEl)) {
+      if (!(value instanceof File)) {
+        params.append(name, value)
+      } else if (value.name !== '') {
+        console.error(
+          `[LiveCable] The file in "${name}" wasn't sent: a live-form can't upload files. ` +
+          'Send it with an ordinary form, or upload it first and send its signed id.'
+        )
+      }
+    }
 
     Object.entries(this.#convertKeysToSnakeCase(values)).forEach(([key, value]) => params.append(key, value))
 

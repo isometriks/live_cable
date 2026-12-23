@@ -218,12 +218,46 @@ describe('live controller', () => {
       return sent.at(-1).messages.at(-1)
     }
 
+    function addFileField(formEl) {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.name = 'photo'
+      formEl.append(input)
+      return input
+    }
+
     it('sends its live-value params with its fields', async () => {
       await mount(form(), '["save"]')
 
       document.querySelector('form').requestSubmit()
 
       expect(lastCall()).toEqual({ _action: 'save', params: 'title=x&item_id=5' })
+    })
+
+    it('leaves a chosen file out and says so', async () => {
+      await mount(form(), '["save"]')
+      const formEl = document.querySelector('form')
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      addFileField(formEl).files = [new File(['x'], 'cat.png')]
+
+      formEl.requestSubmit()
+
+      expect(lastCall().params).toBe('title=x&item_id=5')
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('The file in "photo" wasn\'t sent'))
+      errors.mockRestore()
+    })
+
+    it('leaves an empty file field out quietly', async () => {
+      await mount(form(), '["save"]')
+      const formEl = document.querySelector('form')
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      addFileField(formEl)
+
+      formEl.requestSubmit()
+
+      expect(lastCall().params).toBe('title=x&item_id=5')
+      expect(errors).not.toHaveBeenCalled()
+      errors.mockRestore()
     })
 
     it('sends its live-value params with its fields after a debounce, or when another message flushes it', async () => {

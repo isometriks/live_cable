@@ -110,6 +110,9 @@ subclass with a list of its own still allows only that list. (gem)
 - **The gem raised at boot in an application without Propshaft or
   Sprockets.** It set up its assets without checking for a pipeline, which an
   application that bundles the npm package may not have. (gem)
+- **A file field in a `live-form` arrived as the text `[object File]`.** File
+  fields are now left out, and the browser console says so when a file was
+  chosen. (npm)
 
 ## 0.8.0 - 2026-12-22
 
