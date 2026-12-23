@@ -6,13 +6,18 @@ module Live
 
     reactive :closed, -> { false }
 
-    actions :add, :remove
+    actions :add, :remove, :reopen
 
     # @param params [ActionController::Parameters]
     # @return [void]
     def add(params)
       notes << params[:note]
       self.closed = params[:then] == 'close'
+    end
+
+    # @return [void]
+    def reopen
+      self.closed = false
     end
 
     # @param params [ActionController::Parameters]

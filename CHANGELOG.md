@@ -90,6 +90,8 @@ an ordinary form does, so an action whose form uses `f.submit` also gets
 - **A `live-form` says which button submitted it.** A submit button's name and
   value are sent with the fields, so "Save" and "Save and add another" can
   share a form. (npm)
+- **`live-focus`** on an element gives it focus when the reply to an action
+  adds it, as when Edit replaces a title with a field. (npm)
 
 ### Fixed
 

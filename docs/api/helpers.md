@@ -294,7 +294,7 @@ with `live-stream` and no `live_stream_for` fails to compile.
 
 ## Custom Attributes Reference
 
-LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-confirm`, `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable.
+LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-confirm`, `live-focus`, `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable.
 
 ### `live-action`
 
@@ -385,6 +385,21 @@ Asks the user before a `live-action` or `live-form` sends anything. It goes on t
 ```
 
 See [Asking First with `live-confirm`](/guide/actions-events#asking-first-with-live-confirm).
+
+### `live-focus`
+
+Focuses the element when the reply to the component's own message adds it to the page.
+
+**Syntax:** `live-focus`
+
+**Example:**
+```erb
+<% if editing %>
+  <input name="title" value="<%= title %>" live-focus>
+<% end %>
+```
+
+See [Moving Focus with `live-focus`](/guide/actions-events#moving-focus-with-live-focus).
 
 ### `live-disable-with`
 

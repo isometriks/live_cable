@@ -339,6 +339,26 @@ It uses the browser's `confirm` box. To use a dialog of your own, replace `LiveC
 LiveController.confirm = (message, element) => myDialog.ask(message)
 ```
 
+### Moving Focus with `live-focus`
+
+When an action replaces the button that was clicked, the browser drops focus to the top of the page, and someone on a keyboard loses their place. Mark where it should go with `live-focus`:
+
+```erb
+<% if editing %>
+  <form live-form="save">
+    <input name="title" value="<%= title %>" live-focus>
+    <button>Save</button>
+  </form>
+<% else %>
+  <h2><%= title %></h2>
+  <button live-action="edit" live-focus>Edit</button>
+<% end %>
+```
+
+Clicking Edit puts the cursor in the field, and saving puts focus back on Edit.
+
+An element takes focus when it arrives, or gains the attribute, in the reply to a message this component sent. One that was already there doesn't take it again. A render someone else caused, such as a broadcast, never moves focus, and neither does the page load; use `autofocus` for that. If a reply brings several, the first gets it.
+
 ### The `live-reactive` Attribute
 
 Use `live-reactive` to sync input values with reactive variables. The corresponding reactive variable must be declared with `writable: true` in the component — see [Writable Reactive Variables](/guide/reactive-variables#writable-reactive-variables).

@@ -27,4 +27,14 @@ RSpec.describe 'Asking before an action, and what follows one', type: :system, j
     expect(page).to have_css('li', text: 'jam')
     expect(page).to have_no_field('note')
   end
+
+  it 'focuses the live-focus element a reply adds, but none as the page loads' do
+    expect(page).to have_no_css('[live-focus]:focus')
+
+    click_button 'Add and close'
+    expect(page).to have_css('button:focus', text: 'Reopen')
+
+    click_button 'Reopen'
+    expect(page).to have_css('input[name="note"]:focus')
+  end
 end

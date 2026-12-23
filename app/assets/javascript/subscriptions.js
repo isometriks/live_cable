@@ -390,6 +390,25 @@ function restoreFocus(focused, selection) {
 }
 
 /**
+ * Focus the first element a reply brought that asks for it with live-focus,
+ * or else what had focus before.
+ * @param {Element} root - The component
+ * @param {Set<Element>|null} asking - What asked before the reply; null for a
+ *   render that is no reply, which moves no focus
+ * @param {Element|null} focused - What had focus before the page changed
+ * @param {Array<number>|null} selection - Its selection then, for a typed field
+ */
+function settleFocus(root, asking, focused, selection) {
+  const wanted = asking && Array.from(root.querySelectorAll('[live-focus]')).find(element => !asking.has(element))
+
+  if (wanted) {
+    wanted.focus()
+  } else {
+    restoreFocus(focused, selection)
+  }
+}
+
+/**
  * Morph a row, keeping what the user picked when it is an option of a select.
  * morphdom deselects every option before it morphs one, for its handler of
  * the select to choose again, which morphing a single row never reaches.
@@ -1652,6 +1671,7 @@ class Subscription {
     const finished = reply && this.#controller.finishLoading()
 
     const rootElement = this.#controller.element
+    const asking = reply ? new Set(rootElement.querySelectorAll('[live-focus]')) : null
     const stillLoading = this.#controller.isLoading
     const childResults = refresh?.[Frame.CHILDREN] || {}
     const sentValues = this.#sentValues
@@ -1669,7 +1689,7 @@ class Subscription {
 
     if (loops && this.#patchRows(loops, morphing, consumed)) {
       // Moving a row takes focus from what it holds
-      restoreFocus(focused, selection)
+      settleFocus(rootElement, asking, focused, selection)
 
       // What a morph of the whole component would have done besides the rows
       if (reply) {
@@ -1692,7 +1712,7 @@ class Subscription {
     }
 
     // morphdom moves the rows it keeps past a new one, which takes focus from what they hold
-    restoreFocus(focused, selection)
+    settleFocus(rootElement, asking, focused, selection)
 
     if (!rootElement.hasAttribute('live-ignore')) {
       noteShown(rootElement, this.#componentState)
