@@ -18,6 +18,22 @@ module LiveCable
       KEPT_PAGES = 8
       private_constant :SOCKET_ONLY, :PAGE_PATH, :KEPT_PAGES
 
+      # Rails masks a form's token with new random bytes on every render, so
+      # each form would look changed each time. A socket's renders share a mask;
+      # each page load, which the masking protects against BREACH, has its own.
+      module SteadyTokens
+        # @return [String] The connection's mask
+        attr_accessor :live_cable_token_mask
+
+        private
+
+        # @param raw_token [String]
+        # @return [String]
+        def mask_token(raw_token)
+          encode_csrf_token(live_cable_token_mask + xor_byte_strings(live_cable_token_mask, raw_token))
+        end
+      end
+
       # @return [Class]
       attr_reader :controller
 
@@ -27,6 +43,7 @@ module LiveCable
         @controller = controller
         @base_env = env_for(socket_request).freeze
         @pages = {}
+        @token_mask = SecureRandom.random_bytes(ActionController::RequestForgeryProtection::AUTHENTICITY_TOKEN_LENGTH)
       end
 
       # @param path [String, nil] the path and query of the page the component
@@ -39,10 +56,23 @@ module LiveCable
         controller.new.tap do |instance|
           instance.set_request!(request)
           instance.set_response!(controller.make_response!(request))
+          keep_tokens(instance)
         end
       end
 
       private
+
+      # @return [String] What masks the tokens of every form the connection renders
+      attr_reader :token_mask
+
+      # @param instance [ActionController::Metal]
+      # @return [void]
+      def keep_tokens(instance)
+        return unless instance.is_a?(ActionController::RequestForgeryProtection)
+
+        instance.extend(SteadyTokens)
+        instance.live_cable_token_mask = token_mask
+      end
 
       # @return [Hash{String => Object}] The env each page's env is built from
       attr_reader :base_env

@@ -1,0 +1,5 @@
+<ul>
+  <% rows.each do |id, name| %>
+    <li id="row-<%= id %>"><%= name %> <%= button_to 'Remove', "/rows/#{id}", method: :delete %></li>
+  <% end %>
+</ul>

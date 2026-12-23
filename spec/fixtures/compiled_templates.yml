@@ -191,6 +191,7 @@ structured:
   live/record_list.html.live.erb: 78160c8eb5747b0fbdfc06236986ace54043448c5e345aee0d8c549330be56b2
   live/record_row.html.live.erb: 8b59ce4830976bc2971cdd11dad2e504f6faaa7e7ee268584adb4b54c747488e
   live/recursive.html.live.erb: 1ed54051417a65152da0b47c9c77504dc78428319a479848a2938986910dd058
+  live/removable_rows.html.live.erb: 4da9b224a7e9f60e0829fb1365dc90fd6edf5ffc95c2e241b0fb6e1509dc7382
   live/render_component.html.live.erb: '080ecb1fdbe58d43a7a07d4a13aa3547ad83ec4a88bf85c78f382b94f0f93a61'
   live/render_log.html.live.erb: 6be806423c575cb3b10d1102f38c3b66d4867694ee403c9c1be30c67de0d06d8
   live/renderer_names.html.live.erb: 97eb04ad0c034511f0cb68c58b3e2b230242a0798df95b4c0ff64f4b7dc71599
@@ -470,6 +471,7 @@ plain:
   live/record_list.html.live.erb: 516fe082add5b83b60e1db81f945fb009ede078ea4046bd6e5877dd433d997a6
   live/record_row.html.live.erb: 8b59ce4830976bc2971cdd11dad2e504f6faaa7e7ee268584adb4b54c747488e
   live/recursive.html.live.erb: '068437f638e351f06537057f0af993dcbab4a59eb77e74d6666e53697cbeed9f'
+  live/removable_rows.html.live.erb: a912e2a350dafab473f2cc3a8cf8368f0d0ff415efb8483adf4d0a8341fac26e
   live/render_component.html.live.erb: '080ecb1fdbe58d43a7a07d4a13aa3547ad83ec4a88bf85c78f382b94f0f93a61'
   live/render_log.html.live.erb: 6be806423c575cb3b10d1102f38c3b66d4867694ee403c9c1be30c67de0d06d8
   live/renderer_names.html.live.erb: 97eb04ad0c034511f0cb68c58b3e2b230242a0798df95b4c0ff64f4b7dc71599

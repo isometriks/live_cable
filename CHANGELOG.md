@@ -53,6 +53,14 @@ working, except where they relied on the old behaviour: (gem)
   picks the form from the protocol version the page subscribes with, so a tab
   left open across the upgrade keeps working without a reload.
 
+### Fixed
+
+- **A form in a component was resent on every render, even when nothing in it
+  changed.** Rails scrambles a form's authenticity token differently each time
+  it renders, so to LiveCable the form always looked different: a list with a
+  `button_to` in each row resent every row when one changed. The forms a socket
+  renders now keep their token for as long as it is open. (gem)
+
 ## 0.8.0 - 2026-12-22
 
 ### Upgrading from 0.7
