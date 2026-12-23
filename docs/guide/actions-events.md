@@ -42,6 +42,16 @@ end
 Only methods explicitly listed in `actions` can be called from the frontend. This prevents unauthorized access to internal component methods.
 :::
 
+A subclass inherits its parent's `actions`. One that lists its own allows only those, so repeat the parent's to add to them:
+
+```ruby
+module Live
+  class AdminTodoList < TodoList
+    actions(*superclass.allowed_actions, :purge)
+  end
+end
+```
+
 ## Action Parameters
 
 Action methods can optionally accept a `params` argument:

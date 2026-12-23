@@ -211,7 +211,6 @@ RSpec.describe 'One reply per message batch' do
     def stream_component.noisy
       channel.broadcast_to('test_messages', { text: 'inner' })
     end
-    stream_component.class.instance_variable_set(:@allowed_actions, nil)
     allow(stream_component.class).to receive(:allowed_actions).and_return([:noisy])
 
     stream.perform(:noisy)

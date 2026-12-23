@@ -86,12 +86,12 @@ module LiveCable
         if dispatch.reactive?
           return if component.class.client_writable?(dispatch.name)
 
-          raise LiveCable::Forbidden, "Non-writable reactive variable: #{dispatch.name}"
+          raise LiveCable::Forbidden, "Non-writable reactive variable: #{dispatch.printable_name}"
         end
 
-        return if component.class.allowed_actions.include?(dispatch.name)
+        return if component.class.exposes_action?(dispatch.name)
 
-        raise LiveCable::Forbidden, "Unauthorized action: #{dispatch.name}"
+        raise LiveCable::Forbidden, "Unauthorized action: #{dispatch.printable_name}"
       end
     end
   end

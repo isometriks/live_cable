@@ -62,6 +62,63 @@ RSpec.describe LiveCable::Component do
     end
   end
 
+  describe '.actions' do
+    let(:parent) { Class.new(described_class) { actions :save, :close } }
+
+    it 'is inherited by a subclass that lists none' do
+      expect(Class.new(parent).allowed_actions).to eq(%i[save close])
+    end
+
+    it 'is replaced by the list of a subclass that has one' do
+      child = Class.new(parent) { actions :close }
+
+      expect(child.allowed_actions).to eq([:close])
+      expect(parent.allowed_actions).to eq(%i[save close])
+    end
+
+    it 'leaves out a method a subclass makes private, for its subclasses too' do
+      parent.class_eval do
+        def save; end
+        def close; end
+      end
+      child = Class.new(parent) { private :close }
+
+      expect(%i[save close].map { |name| parent.exposes_action?(name) }).to eq([true, true])
+      expect(%i[save close].map { |name| child.exposes_action?(name) }).to eq([true, false])
+      expect(Class.new(child).exposes_action?(:close)).to be(false)
+    end
+
+    it 'takes a private method a subclass lists itself, though its parent has it public' do
+      parent.class_eval { def save; end }
+      child = Class.new(parent) do
+        actions :save
+
+        private
+
+        def save; end
+      end
+
+      expect(child.exposes_action?(:save)).to be(true)
+      expect(Class.new(child).exposes_action?(:save)).to be(true)
+    end
+
+    it 'still takes a private method the class lists itself' do
+      component = Class.new(described_class) do
+        actions :save
+
+        private
+
+        def save; end
+      end
+
+      expect(component.exposes_action?(:save)).to be(true)
+    end
+
+    it 'is empty until a class lists some' do
+      expect(Class.new(described_class).allowed_actions).to eq([])
+    end
+  end
+
   describe '.shared' do
     it 'rejects an initial value that is not a proc' do
       expect do

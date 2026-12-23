@@ -140,6 +140,8 @@ A method with a required, optional or named splat positional argument is called 
 actions :increment, :decrement, :reset
 ```
 
+A subclass without an `actions` list of its own inherits its parent's; one with a list allows only what it lists. `allowed_actions` returns the list, so `actions(*superclass.allowed_actions, :purge)` adds to it.
+
 ### `compound`
 
 Mark the component as compound, organizing templates in a directory.

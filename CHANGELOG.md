@@ -46,6 +46,11 @@ parent passes change, as a `.live.erb` child does. One whose template reads
 something LiveCable doesn't track, such as a query or the time, used to pick
 that up from its parent's renders. (gem)
 
+A component class that lists no `actions` now inherits its parent class's, as
+it does reactive variables. Its clients can call them, so if a subclass left
+the list out to allow nothing, give it an empty one: a bare `actions`. A
+subclass with a list of its own still allows only that list. (gem)
+
 ### Changed
 
 - **A change inside a `tag.ul`, `content_tag` or `form_with` block resent all
@@ -99,6 +104,9 @@ that up from its parent's renders. (gem)
   is now sent apart from its parent, as a `.live.erb` child is. A component
   that such a template stops rendering is also disconnected now, instead of
   staying on the connection. (gem)
+- **Buttons in a component that inherits from another were refused with
+  "Unauthorized action".** Reactive variables were inherited but `actions`
+  weren't. A subclass that lists none now has its parent's. (gem)
 
 ## 0.8.0 - 2026-12-22
 
