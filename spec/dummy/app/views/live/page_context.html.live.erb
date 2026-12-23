@@ -1,5 +1,5 @@
 <div>
-  <%= button_to 'Submit', '/page_context', data: { testid: 'submit' } %>
+  <%= button_to 'Submit', '/page_context/submit', data: { testid: 'submit' } %>
   <span data-testid="root-url"><%= root_url %></span>
   <span data-testid="path"><%= request.path %></span>
   <span data-testid="current"><%= current_page?('/page_context') %></span>

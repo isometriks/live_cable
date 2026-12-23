@@ -49,7 +49,7 @@ Dummy::Application.routes.draw do
   get '/chores', to: 'home#chores'
   get '/focus_test', to: 'home#focus_test'
   get '/page_context', to: 'home#page_context'
-  post '/page_context', to: 'home#page_context_submitted'
+  post '/page_context/submit', to: 'home#page_context_submitted'
   get '/framed_page_context', to: 'home#framed_page_context'
   # Like Devise's authenticate and authenticated, on a socket with no one
   # signed in and on one with no Warden at all

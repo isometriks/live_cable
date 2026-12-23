@@ -20,6 +20,8 @@ RSpec.describe 'A component rendered over the socket for the page it is on', typ
 
     click_button 'Submit'
 
+    # Waits for the new page before reading it: Chrome can fail on one it is leaving
+    expect(page).to have_current_path('/page_context/submit')
     expect(page).to have_content('submitted')
   end
 
