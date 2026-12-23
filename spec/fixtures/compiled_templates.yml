@@ -60,7 +60,7 @@ structured:
   live/flash.html.live.erb: 022a109dde0ea97a8712168ddf1af0e6ba9133131541f3c1e67fb8b513ae9abf
   live/flash_host.html.live.erb: c71767aa099291184ba73c1e5aba64caacc8a66ad5493fc48ad53a381eb9fe25
   live/focus_test.html.live.erb: e997178d3d2ef282a4e34f74f6c49e1e28a7c3eee097f96ad32ba46c4b9adca0
-  live/form_test.html.live.erb: e94fcc4472b10c72bf6b62b085857db7f42ed0f67335c607954a451e70d007cd
+  live/form_test.html.live.erb: 4293e5cbd0e91deef415b8b2b9d9f279fdf3dee1dbd824b1b4b69f24e2a8a7a4
   live/format_method.html.live.erb: 633983bde8466587d302aff19018d0af5d4bc47dc8b20d7f607dec7ca956c30a
   live/gated_child.html.live.erb: e3db55d844f412f4cdf502a99a28d0718993cdbdd4f44ff1a09c22df9546589f
   live/gated_parent.html.live.erb: b4b128eec02e3755aeca0c53e866cc579526118c2830affe6ee53906005354ab
@@ -72,6 +72,11 @@ structured:
   live/halting_host.html.live.erb: e769ab977c480588685799ca6947be1cca0baad4496f2f50a06d998082f3339c
   live/halting_sharer.html.live.erb: 5fa3db94a578f80408ecef2887a8ad4da36da2b47c0981efcb0dc6f2144f7a3f
   live/helper_blocks.html.live.erb: e359494ca4d635c5ecae2a7d8f0235335bc642f293efd5b77b00b1868c13d424
+  live/helper_note/_field.html.live.erb: 9c34b0056f51b17161ab011697919ed317d9cb23311342ccdd84381d93878e6f
+  live/helper_note/_note.html.live.erb: 72c2309dd85cf650518447065181fdbc16b6657e3a847aa805d1d5ad19b8216d
+  live/helper_note.html.live.erb: 50c4e4e7b5de871f650eae3124bf0f1cbf73fff09ae50656cfd4f77dec168279
+  live/helper_rows/_row.html.live.erb: 49b839c7a7c4e4fedabdcdcc6df637eec296f16542a401566195e3c2bd8a5193
+  live/helper_rows.html.live.erb: 2d5184981edafb5026dbcb82ab1035d6e8b2d5062ccbf6f8c3ffff6d4057f679
   live/hidden_var.html.live.erb: 580fdfb4a1c661abe99ebafe25d92be3245e133dfc7c1f55c547344cb048340d
   live/holder.html.live.erb: 51c2b767eb9333ff5e8284228db31b404aed95c801d1456cbbc051ccc0fedfbe
   live/holder_list.html.live.erb: b4b34902a0fac55951119fade1380a649d67654649f0080fb004f02484246e44
@@ -156,7 +161,7 @@ structured:
   live/lp_parity/_row.html.live.erb: 4e0d1dcabe42ef8a3ea5e5180765258b4584c04a60b4e41b07a5f6ca0c82eca3
   live/lp_parity/_spaced.html.live.erb: fb96469c8a96dda324cd7af5ec3273cad3a8261b04c7a43bf942518c16ef21f0
   live/lp_parity/_word.html.live.erb: affb2cbd214883fc7d308a0958dd0cc12b1434f61b8bb12832ca365807bb11ac
-  live/lp_parity.html.live.erb: be4682d97bfabc7fea2685b26998328b57b3ae6ead2b49460f0968eea17c5838
+  live/lp_parity.html.live.erb: 1eee69c44d87d57592ede0b61e77e95adfdc08bb2ec0dec0bf7ced836b544ac5
   live/lp_parity_plain.html.live.erb: 53c316339989f0d7a4bfd4295b9cd26a80fbbbfed8a156f9afe9de4e40c0624b
   live/lp_rows.html.live.erb: 6a8b7fcd9a9d858e794e66fc93a0970cc3df1a5f34e105b55dd0d26129deaba4
   live/lp_shell.html.live.erb: df00295272362c5dcc11eb3af5c341737138076de5e8f1fd4f850f91491be1a2
@@ -187,6 +192,7 @@ structured:
   live/reactive_locals/or_assign.html.live.erb: 4f7aaa0bed445ec88dc1ebb1ce078777daaef365e6b737f33c1be73ad5c36adf
   live/reactive_locals/self_assign.html.live.erb: 98e3050433f523e8223310e9edf1da5602e470eb085341d8debe79fb7bc9d319
   live/reactive_locals/skip.html.live.erb: 2dae393550dbf1ffe7a4b00f47b5f0581e9e3495bc848d0e85e68e38d93a7f9f
+  live/reader_override.html.live.erb: ff216b5df9c3126b0e6ab9c5022b3fe4b9ee9754e5fb5964392dc8f5964ef64f
   live/receiver_calls.html.live.erb: a7d679d8460db012825135325d5e68d345c7cf823a874e7dd0fa833685af8e79
   live/record_list.html.live.erb: 78160c8eb5747b0fbdfc06236986ace54043448c5e345aee0d8c549330be56b2
   live/record_row.html.live.erb: 8b59ce4830976bc2971cdd11dad2e504f6faaa7e7ee268584adb4b54c747488e
@@ -352,6 +358,11 @@ plain:
   live/halting_host.html.live.erb: e769ab977c480588685799ca6947be1cca0baad4496f2f50a06d998082f3339c
   live/halting_sharer.html.live.erb: 5fa3db94a578f80408ecef2887a8ad4da36da2b47c0981efcb0dc6f2144f7a3f
   live/helper_blocks.html.live.erb: e359494ca4d635c5ecae2a7d8f0235335bc642f293efd5b77b00b1868c13d424
+  live/helper_note/_field.html.live.erb: 9c34b0056f51b17161ab011697919ed317d9cb23311342ccdd84381d93878e6f
+  live/helper_note/_note.html.live.erb: 72c2309dd85cf650518447065181fdbc16b6657e3a847aa805d1d5ad19b8216d
+  live/helper_note.html.live.erb: 9db249d7620a016a9a8c701fa3e4777a13779f1930ec202438356313ba806dc9
+  live/helper_rows/_row.html.live.erb: 49b839c7a7c4e4fedabdcdcc6df637eec296f16542a401566195e3c2bd8a5193
+  live/helper_rows.html.live.erb: efc2ce9dc3b4f4ffc81ed65cf2dfc7e58c491b5cf7610a0fc350345fc6f6eb8e
   live/hidden_var.html.live.erb: 580fdfb4a1c661abe99ebafe25d92be3245e133dfc7c1f55c547344cb048340d
   live/holder.html.live.erb: f403c121138655774fd028e8dfefa83167a37be925cfe8abee73de76a9b9e0c2
   live/holder_list.html.live.erb: 042e1ccac488ad0d1989e2d5ed7060ec05004aacdc3ebdaa15d017a2f487fbea
@@ -467,6 +478,7 @@ plain:
   live/reactive_locals/or_assign.html.live.erb: 4f7aaa0bed445ec88dc1ebb1ce078777daaef365e6b737f33c1be73ad5c36adf
   live/reactive_locals/self_assign.html.live.erb: 98e3050433f523e8223310e9edf1da5602e470eb085341d8debe79fb7bc9d319
   live/reactive_locals/skip.html.live.erb: 2dae393550dbf1ffe7a4b00f47b5f0581e9e3495bc848d0e85e68e38d93a7f9f
+  live/reader_override.html.live.erb: ff216b5df9c3126b0e6ab9c5022b3fe4b9ee9754e5fb5964392dc8f5964ef64f
   live/receiver_calls.html.live.erb: a7d679d8460db012825135325d5e68d345c7cf823a874e7dd0fa833685af8e79
   live/record_list.html.live.erb: 516fe082add5b83b60e1db81f945fb009ede078ea4046bd6e5877dd433d997a6
   live/record_row.html.live.erb: 8b59ce4830976bc2971cdd11dad2e504f6faaa7e7ee268584adb4b54c747488e

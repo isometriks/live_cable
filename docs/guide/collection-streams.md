@@ -193,7 +193,7 @@ must sit where the compiler can see its path:
 | Inside `if`, `unless`, `elsif`, `else`, `case`, `when` or `in`, at any depth | Yes. Hiding and showing follow the branch |
 | Inside a live partial rendered with a literal path | Yes |
 | Inside a loop (`each`, `times`, `for`, `while`), including another stream's row | No: a stream has one container |
-| Inside a block helper (`form_with`, `tag.section do`, `content_tag … do`, `turbo_frame_tag do`, `link_to … do`), `content_for`, `capture` or `cache` | No: block helpers render to one HTML string. Use a plain element, `<form live-form="…">` instead of `form_with`, or `<section class="…">` instead of `tag.section do` |
+| Inside a block helper (`form_with`, `tag.section do`, `content_tag … do`, `turbo_frame_tag do`, `link_to … do`), `content_for`, `capture` or `cache` | No: a stream's place must be known when the template compiles. Use a plain element, `<form live-form="…">` instead of `form_with`, or `<section class="…">` instead of `tag.section do` |
 | Inside `begin`/`rescue` | No. Rescue in a component method |
 | In a block that uses `next`, `break`, `return`, `redo`, `retry` or `throw`, in the block or the row | No. Remove them |
 | In a conditional used as a value (`x = if …`) | No. Write the conditional as its own tag |

@@ -1,0 +1,27 @@
+<div>
+  <%= tag.ul class: tone, data: { testid: 'movers' } do %>
+    <% rows.each do |row| %>
+      <li live-key="<%= row %>" data-testid="mover-<%= row %>">
+        <input name="title-<%= row %>" value="Row <%= row %> title" data-testid="mover-input-<%= row %>">
+        <iframe srcdoc="<p>Frame <%= row %></p>" data-testid="mover-frame-<%= row %>"></iframe>
+      </li>
+    <% end %>
+  <% end %>
+  <%= content_tag :section, data: { testid: 'form-section' } do %>
+    <% if show_form %>
+      <%= form_with url: '/helper_rows', method: :patch, data: { testid: 'rows-form' } do |f| %>
+        <%= f.text_field :note %>
+        <% rows.each do |row| %>
+          <p id="line-<%= row %>"><%= f.text_field "line_#{row}", data: { testid: "line-#{row}" } %></p>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <%= tag.div data: { testid: 'partial-rows' } do %>
+    <%= render partial: 'live/helper_rows/row', collection: rows, as: :row %>
+  <% end %>
+  <button live-action="rotate" data-testid="mover-rotate">Rotate</button>
+  <button live-action="add" data-testid="mover-add">Add</button>
+  <button live-action="shade" data-testid="mover-shade">Shade</button>
+  <button live-action="toggle_form" data-testid="toggle-form">Form</button>
+</div>

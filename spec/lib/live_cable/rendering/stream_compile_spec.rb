@@ -342,8 +342,8 @@ RSpec.describe 'Compiling collection streams' do
         '<% content_for :side do %>' => 'content_for',
       }.each do |opener, name|
         expect(compile_error(stream_in("#{opener}\n#{list}<% end %>"))).to eq(
-          "#{host}:4: stream :messages can't sit inside `#{name}` (#{host}:2): block helpers render to one " \
-          'HTML string. Use a plain element: `<form live-form="…">` instead of `form_with`, or ' \
+          "#{host}:4: stream :messages can't sit inside `#{name}` (#{host}:2): a stream has to be " \
+          'outside any block helper. Use a plain element: `<form live-form="…">` instead of `form_with`, or ' \
           '`<section class="…">` instead of `tag.section do`'
         )
       end

@@ -6,6 +6,8 @@ module LiveCable
   module Rendering
     # Base class for partial renderers with common functionality
     class PartialRenderer
+      # What a structured helper's block returns, so its HTML splits around the body
+      HELPER_BODY = '<!--lc-helper-body-->'.html_safe.freeze
       # The Kernel and Object names the template calls, which never reach
       # method_missing. The renderer's respond_to? already checks the
       # component and the view context.
@@ -229,6 +231,42 @@ module LiveCable
       # @return [String]
       def __lc_raw(value)
         value.nil? ? '' : String.new(value.to_s)
+      end
+
+      # Runs a structured helper's body, whose values go into the tree, and
+      # returns the marker the helper writes in its place. What the body
+      # writes to the buffer itself is dropped, as in any tree part.
+      #
+      # @yield The body's code
+      # @return [ActiveSupport::SafeBuffer]
+      def __lc_helper_run(&)
+        stray = with_buffer(&)
+        unless stray.empty?
+          LiveCable.warn_once(
+            "[LiveCable] #{component.class.name} wrote to the output buffer from a non-output tag inside " \
+            'a block helper; that output is dropped. Use an output tag (<%= %>) instead.'
+          )
+        end
+
+        HELPER_BODY
+      end
+
+      # @param html [String] What a structured helper rendered around the marker
+      # @param label [String] The helper's name, for the error
+      # @return [Array(String, String)] Its open and close tags
+      # @raise [LiveCable::Error] When the helper didn't write its block exactly once
+      def __lc_helper_split(html, label)
+        open, close, extra = html.to_s.split(HELPER_BODY, -1)
+        raise Error, "#{label} didn't write its block exactly once" if close.nil? || extra
+
+        [open, close]
+      end
+
+      # @param body [Hash] The body's node
+      # @param tail [Hash] What capture writes when the body renders blank
+      # @return [Hash]
+      def __lc_helper_body(body, tail)
+        Tree.blank?(body, self.class.partial.statics) ? tail : body
       end
 
       # A construct inside a tree part that is kept as one HTML value.

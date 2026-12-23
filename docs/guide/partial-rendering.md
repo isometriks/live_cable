@@ -75,7 +75,7 @@ On first render, all parts are sent. On subsequent renders when `count` changes,
 ```json
 {
   "h": "a1b2c3d4e5f6",
-  "p": [null, "1", null]
+  "p": { "1": "1" }
 }
 ```
 
@@ -315,7 +315,7 @@ An `if`, `unless`, `case`, `for`, `while` or `until` at the top level of a templ
 After the first render, a block's part is a diff against the structure the client already holds, so only what changed travels:
 
 ```json
-{ "h": "a1b2c3d4e5f6", "p": [null, { "o": [["u", "todo-2", { "1": "Free-range eggs" }]] }, null] }
+{ "h": "a1b2c3d4e5f6", "p": { "1": { "o": [["u", "todo-2", { "1": "Free-range eggs" }]] } } }
 ```
 
 Renaming one todo sends its new title and nothing else. Adding one sends the new row and where it goes; removing one sends its key. A branch that flips sends the new branch's values, plus its statics if the client hasn't seen them yet.
@@ -369,7 +369,7 @@ In development, LiveCable logs a warning, once per loop, for a loop without a ke
 [LiveCable] app/views/live/todo_list.html.live.erb:4: this loop's rows render form fields but have no key, so the client matches them by position: after a row is added or removed, what the user typed in one row can end up in another. Render each row as one element keyed by the loop's variables: id="<%= dom_id(todo) %>" or live-key="<%= todo.id %>" (config.warn_unkeyed_loops = false turns this off)
 ```
 
-A loop over a constant or a literal, such as `SIZES`, `%w[small large]`, `(1..12)` or `3.times`, a loop whose rows are `live(...)` calls, and a [collection stream](/guide/collection-streams) don't warn, since their rows never shift or are always keyed. Nor does a loop inside a block helper such as `form_with`, which [stays HTML](#what-stays-html), so the compiler doesn't see its rows; an `id` on each row still lets the morph match them. Turn the warning on or off with [`warn_unkeyed_loops`](/api/configuration#warn-unkeyed-loops).
+A loop over a constant or a literal, such as `SIZES`, `%w[small large]`, `(1..12)` or `3.times`, a loop whose rows are `live(...)` calls, and a [collection stream](/guide/collection-streams) don't warn, since their rows never shift or are always keyed. Nor does a loop inside a block helper that [stays HTML](#what-stays-html), such as `fields_for`, because the compiler doesn't see its rows; an `id` on each row still lets the morph match them. Turn the warning on or off with [`warn_unkeyed_loops`](/api/configuration#warn-unkeyed-loops).
 
 A body that is only a `live(...)` call is keyed by the child it renders: each row's key is the child's live id, the component name and `id:` joined by a `/`, so the client finds, moves and patches the row by the child component whose root it is, whatever `id` that root carries. The same rule applies: the name and `id:` may only read the loop's own variables. A record passed as `id:` keys the row by its `dom_id`, as `live` does.
 
@@ -401,10 +401,10 @@ Adding a todo sends one row op and the new card's render, and the client inserts
 <% end %>
 ```
 
-Or loop over the records in the template, inside a plain `<form live-form>`, so the loop is a [keyed loop](#row-keys) the compiler sees. `index:` puts the record's id in each field's name and id instead of its position, and nested attributes accept any index:
+Or loop over the records in the template, so the loop is a [keyed loop](#row-keys) the compiler sees. `index:` puts the record's id in each field's name and id instead of its position, and nested attributes accept any index:
 
 ```erb
-<form live-form="save">
+<%= form_with model: order, html: { 'live-form': 'save' } do |f| %>
   <% order.lines.each do |line| %>
     <div id="<%= dom_id(line) %>">
       <%= fields_for 'order[lines_attributes]', line, index: line.id do |line_form| %>
@@ -413,23 +413,39 @@ Or loop over the records in the template, inside a plain `<form live-form>`, so 
       <% end %>
     </div>
   <% end %>
-</form>
+<% end %>
 ```
 
 `collection_check_boxes` and `collection_radio_buttons` give each field an id that carries its value (`order_tag_ids_3`), so those fields are told apart without a wrapper.
 
-Without a key, the rows are matched by position: after a row is removed, what the user typed in it can end up in the row that takes its place. Every render of the component then morphs the list, so its checkboxes, radios and selects take the server's markup (see [`live-form`](/guide/actions-events#the-live-form-attribute)), and inside `form_with`, which [stays HTML](#what-stays-html), any change to the form resends all of it.
+Without a key, the rows are matched by position: after a row is removed, what the user typed in it can end up in the row that takes its place. Every render of the component then morphs the list, so its checkboxes, radios and selects take the server's markup (see [`live-form`](/guide/actions-events#the-live-form-attribute)), and since `fields_for` [stays HTML](#what-stays-html), a change to one row resends them all.
+
+### Tag and Form Helpers
+
+A loop or condition inside `tag.ul do`, `content_tag :ul do`, `form_with do`, `form_for do` or `form_tag do` is a control block like any other, so its rows are keyed and only what changed is sent:
+
+```erb
+<%= tag.ul class: list_class do %>
+  <% todos.each do |todo| %>
+    <li id="<%= dom_id(todo) %>"><%= todo.title %></li>
+  <% end %>
+<% end %>
+```
+
+Rails still runs the helper and writes its tags, attributes and hidden fields. LiveCable sends the opening tag, the body and the closing tag separately, so a change to `list_class` resends only the opening tag. A row written by a helper is keyed by the `id:` it passes: `<%= tag.li id: dom_id(todo) do %>` or `<%= link_to todo.title, todo, id: dom_id(todo) %>`.
+
+A helper with no loop, condition or [live partial](#live-partials) inside it is one HTML value, as before.
 
 ### What Stays HTML
 
 Some blocks are rendered to HTML instead, as they always were:
 
-- **Block helpers** such as `<%= form_with do %>`, `<% content_for :x do %>` or `<% cache do %>`, because the helper decides what happens to what its body writes. Inside a control block, such a helper becomes a single HTML value of that block.
+- **Other block helpers**, such as `<%= f.fields_for do %>`, `<%= link_to do %>`, `<% content_for :x do %>`, `<% cache do %>` or one of your own, because the helper decides what happens to what its body writes. Inside a control block, such a helper becomes a single HTML value of that block.
 - **A block that leaves its body early** with `next`, `break`, `return`, `redo`, `retry` or `throw`, because the values would no longer line up with the statics. The whole top-level block is sent as HTML.
 - **`begin` / `rescue`**, as a single HTML value.
 - **A block that comes before any other output**, because it may hold the component's root element, which LiveCable adds its attributes to.
 
-A non-output tag inside a control block that writes to the buffer itself (`<% concat 'x' %>`) has its output dropped, and LiveCable logs a warning. Use an output tag instead.
+A non-output tag inside a control block, or inside a tag or form helper that holds one, that writes to the buffer itself (`<% concat 'x' %>`) has its output dropped, and LiveCable logs a warning. Use an output tag instead.
 
 ## Partials
 

@@ -32,8 +32,22 @@ working, except where they relied on the old behaviour: (gem)
   variable now reads the template's local, so it sees what a block in the
   template assigned to it.
 
+A loop or condition inside a `tag.*`, `content_tag`, `form_with`, `form_for` or
+`form_tag` block is now a control block (see below). Two things follow: (gem)
+
+- Output such a block writes from a non-output tag, as `<% concat 'x' %>` does,
+  is dropped with a warning, as in any control block. Use `<%= %>`.
+- In development, a loop inside one that renders form fields without a row key
+  now logs the unkeyed loop warning.
+
 ### Changed
 
+- **A change inside a `tag.ul`, `content_tag` or `form_with` block resent all
+  of it.** The block was one piece of HTML to the compiler, so a loop inside it
+  had no row keys and one changed row sent every row. A loop or condition in
+  such a block is now sent like one in a plain element, and only what changed
+  goes out. Rails still writes the helper's tags. `form_for` and `form_tag`
+  work the same way. (gem)
 - **`items = items.sort`, `count += 1` and `local_assigns` raised in a
   `.live.erb` template that worked as `.html.erb`.** A bare reactive name was
   a method call on the component, so assigning to it made a new `nil` local

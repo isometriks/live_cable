@@ -15,7 +15,7 @@ module LiveCable
         live_partials = LivePartials::Inliner.for(template)
         marks = LineMap::Marks.new(template.identifier)
         engine = Renderer.new(template.short_identifier, template.virtual_path, live_partials:, marks:)
-        compiler = Compiler.new(engine, live_partials:, marks:)
+        compiler = Compiler.new(engine, live_partials:, marks:, helpers: HelperIndex.parse(source))
         ast.accept(compiler)
 
         compiler.generate_output

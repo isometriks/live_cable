@@ -64,6 +64,7 @@ Dummy::Application.routes.draw do
   get '/card_board', to: 'home#card_board'
   get '/card_stack', to: 'home#card_stack'
   get '/row_mover', to: 'home#row_mover'
+  get '/helper_rows', to: 'home#helper_rows'
 
   get '/turbo/frame', to: 'turbo#frame'
   get '/turbo/stream', to: 'turbo#stream'
