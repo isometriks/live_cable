@@ -766,14 +766,16 @@ say - is outside all of this. Wrap anything it does to a component in
 
 ## Debugging Tips
 
-### Enable ActionCable Logging
+### Read the ActionCable Log
 
-ActionCable has its own logging that can be enabled in development:
+ActionCable logs each message a component receives, and the start of each one it sends, to the Rails log at the `debug` level, which is the default in development. To see them elsewhere, lower the log level for the application:
 
 ```ruby
-# config/environments/development.rb
-config.action_cable.log_level = :debug
+# config/environments/staging.rb
+config.log_level = :debug
 ```
+
+Form fields and `live-reactive` writes are logged under their own names, so [`config.filter_parameters`](https://guides.rubyonrails.org/configuring.html#config-filter-parameters) hides what it lists, as it does for a request. The start of a render is logged as sent, so don't render a secret back to the page.
 
 ### Inspect Component State
 

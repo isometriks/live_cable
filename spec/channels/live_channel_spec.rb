@@ -670,4 +670,47 @@ RSpec.describe LiveChannel, type: :channel do
       expect(transmissions.last['_error']).to include('boom')
     end
   end
+
+  describe 'what ActionCable logs for a message' do
+    let(:log) { StringIO.new }
+
+    before do
+      allow(ActionCable.server.config).to receive(:filter_parameters).and_return([:passw])
+      subscribe(component: 'counter', id: 'c1')
+      allow(subscription).to receive(:logger).and_return(Logger.new(log))
+    end
+
+    it 'filters a form field by its name' do
+      perform(:receive,
+        messages: [{ '_action' => 'increment', 'params' => 'user%5Bpassword%5D=hunter2&user%5Bname%5D=ann' }])
+
+      expect(log.string).to include('increment', 'ann', '[FILTERED]')
+      expect(log.string).not_to include('hunter2')
+    end
+
+    it 'filters a reactive write by the variable it sets' do
+      perform(:receive, messages: [{ '_action' => '_reactive', 'name' => 'password', 'value' => 'hunter2' }])
+
+      expect(log.string).to include('password', '[FILTERED]')
+      expect(log.string).not_to include('hunter2')
+    end
+
+    it 'still answers a message it cannot read' do
+      connection.transmissions.clear
+
+      perform(:receive, messages: [{ '_action' => 'increment', 'params' => 'a=1&a[b]=2' }])
+
+      expect(log.string).to include('[UNREADABLE]')
+      expect(transmissions).not_to be_empty
+    end
+
+    it "still answers a message with a name that isn't valid UTF-8" do
+      connection.transmissions.clear
+
+      perform(:receive, messages: [{ '_action' => 'increment', 'params' => '%FF=hunter2' }])
+
+      expect(log.string).not_to include('hunter2')
+      expect(transmissions).not_to be_empty
+    end
+  end
 end

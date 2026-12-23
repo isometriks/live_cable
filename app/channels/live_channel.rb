@@ -102,6 +102,35 @@ class LiveChannel < ActionCable::Channel::Base
   # @return [LiveCable::Component, nil]
   attr_reader :component
 
+  # What ActionCable logs for a message, with form fields and reactive writes
+  # under their own names, so config.filter_parameters applies to them
+  #
+  # @param action [Symbol]
+  # @param data [Hash]
+  # @return [String]
+  def action_signature(action, data)
+    return super unless data['messages'].is_a?(Array)
+
+    super(action, data.merge('messages' => data['messages'].map { |message| loggable(message) }))
+  rescue StandardError
+    # Rails' filter raises for a name that isn't valid UTF-8
+    "#{self.class.name}##{action}([UNREADABLE])"
+  end
+
+  # @param message [Object] one message of a client's batch
+  # @return [Object]
+  def loggable(message)
+    return message unless message.is_a?(Hash)
+
+    name = message['name'].to_s
+    logged = message.dup
+    logged['value'] = parameter_filter.filter(name => message['value'])[name] if message.key?('value')
+    logged['params'] = Rack::Utils.parse_nested_query(message['params'].to_s) if message.key?('params')
+    logged
+  rescue StandardError
+    '[UNREADABLE]'
+  end
+
   # Its replacement is built even if this one fails to disconnect
   def disconnect_replaced(replaced)
     live_connection.disconnect_component(replaced)

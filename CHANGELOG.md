@@ -78,6 +78,11 @@ A loop or condition inside a `tag.*`, `content_tag`, `form_with`, `form_for` or
   variable that changed meanwhile.** The halted render counted as having sent
   the change, so nothing rendered it once the callback stopped halting. The
   change now waits for a render that sends it. (gem)
+- **Passwords typed into a component showed up in the log at the `debug`
+  level, even with `config.filter_parameters` set.** A form's fields were
+  logged as one query string, and a `live-reactive` write as a separate name
+  and value, so no filter matched them. Both are now logged under the field's
+  own name. (gem)
 
 ## 0.8.0 - 2026-12-22
 
