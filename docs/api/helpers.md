@@ -294,7 +294,7 @@ with `live-stream` and no `live_stream_for` fails to compile.
 
 ## Custom Attributes Reference
 
-LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable's loading handling.
+LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-confirm`, `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable.
 
 ### `live-action`
 
@@ -372,6 +372,19 @@ Adds debouncing to reactive/form updates.
 ```
 
 For complete documentation, see [Actions & Events](/guide/actions-events).
+
+### `live-confirm`
+
+Asks the user before a `live-action` or `live-form` sends anything. It goes on the element with the action, on the form, or on one of its submit buttons, whose question is asked instead of the form's. A blank value asks nothing.
+
+**Syntax:** `live-confirm="question"`
+
+**Example:**
+```erb
+<button live-action="delete" live-confirm="Delete this item?">Delete</button>
+```
+
+See [Asking First with `live-confirm`](/guide/actions-events#asking-first-with-live-confirm).
 
 ### `live-disable-with`
 

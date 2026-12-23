@@ -304,6 +304,22 @@ end
 
 With `form_with model:`, the fields render the model's values, which still hold what was submitted, along with its errors.
 
+### Asking First with `live-confirm`
+
+Add `live-confirm` with a question to have the user agree before anything is sent:
+
+```erb
+<button live-action="delete" live-value-id="<%= todo.id %>" live-confirm="Delete this todo?">Delete</button>
+```
+
+On a `live-form` it asks each time the form would send. On a submit button inside the form it asks only for that button, in place of the form's own question. A blank value asks nothing, so the question can be conditional: `live-confirm="<%= 'Discard changes?' if dirty %>"`. `live-reactive` fields don't ask.
+
+It uses the browser's `confirm` box. To use a dialog of your own, replace `LiveController.confirm` where you register the controller. It gets the question and the element, and returns `true` or `false`, or a promise of one:
+
+```javascript
+LiveController.confirm = (message, element) => myDialog.ask(message)
+```
+
 ### The `live-reactive` Attribute
 
 Use `live-reactive` to sync input values with reactive variables. The corresponding reactive variable must be declared with `writable: true` in the component — see [Writable Reactive Variables](/guide/reactive-variables#writable-reactive-variables).

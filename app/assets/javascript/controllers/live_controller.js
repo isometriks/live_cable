@@ -3,6 +3,13 @@ import SubscriptionManager from "@isometriks/live_cable/subscriptions"
 import LoadingState from "@isometriks/live_cable/loading"
 
 export default class extends Controller {
+  /**
+   * Asks the question in a live-confirm attribute. Replace it to use a dialog
+   * of your own; it may return a promise.
+   * @type {(message: string, element: Element) => boolean|Promise<boolean>}
+   */
+  static confirm = (message) => window.confirm(message)
+
   static values = {
     // Opaque signed blob produced by the server; forwarded verbatim to the
     // channel on subscribe, where it is verified and decoded.
@@ -60,13 +67,35 @@ export default class extends Controller {
   actionsValueChanged() {
     this.actionsValue.forEach((action) => {
       this[`action_$${action}`] = ({ params, currentTarget }) => {
-        this.sendCall(action, this.#convertKeysToSnakeCase(params), currentTarget)
+        this.#confirmed([currentTarget], () => {
+          this.sendCall(action, this.#convertKeysToSnakeCase(params), currentTarget)
+        })
       }
 
-      this[`form_$${action}`] = (event) => {
-        this.#form(action, event)
+      this[`form_$${action}`] = ({ params, currentTarget, submitter }) => {
+        this.#confirmed([submitter, currentTarget], () => {
+          this.#form(action, currentTarget, params)
+        })
       }
     })
+  }
+
+  // The first element with a question asks it; without one, proceed runs at once
+  #confirmed(elements, proceed) {
+    const element = elements.find((candidate) => candidate?.getAttribute('live-confirm'))
+
+    if (!element) {
+      proceed()
+      return
+    }
+
+    const answer = this.constructor.confirm(element.getAttribute('live-confirm'), element)
+
+    if (typeof answer?.then === 'function') {
+      answer.then((confirmed) => confirmed && this.element.isConnected && proceed())
+    } else if (answer) {
+      proceed()
+    }
   }
 
   disconnect() {
@@ -192,7 +221,7 @@ export default class extends Controller {
     return target.value
   }
 
-  #form(action, { currentTarget, params }) {
+  #form(action, currentTarget, params) {
     const { debounce, ...values } = params
 
     if (debounce) {

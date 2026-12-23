@@ -74,6 +74,7 @@ class HomeController < ApplicationController
   def card_stack; end
   def row_mover; end
   def helper_rows; end
+  def note_pad; end
 
   def page_context_submitted
     render plain: 'submitted'

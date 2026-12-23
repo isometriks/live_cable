@@ -296,6 +296,66 @@ describe('live controller', () => {
     })
   })
 
+  describe('live-confirm', () => {
+    const button = '<button data-action="live#action_$remove" live-confirm="Delete it?">x</button>'
+    const ask = LiveController.confirm
+
+    afterEach(() => {
+      LiveController.confirm = ask
+    })
+
+    it('sends the action only once the user agrees', async () => {
+      LiveController.confirm = vi.fn(() => false)
+      await mount(button, '["remove"]')
+
+      document.querySelector('button').click()
+      expect(sent).toHaveLength(0)
+      expect(LiveController.confirm).toHaveBeenCalledWith('Delete it?', document.querySelector('button'))
+
+      LiveController.confirm = () => true
+      document.querySelector('button').click()
+      expect(sent).toHaveLength(1)
+    })
+
+    it('waits for a dialog that answers later', async () => {
+      let answer
+      LiveController.confirm = () => new Promise((resolve) => { answer = resolve })
+      await mount(button, '["remove"]')
+
+      document.querySelector('button').click()
+      expect(sent).toHaveLength(0)
+
+      answer(true)
+      await Promise.resolve()
+      expect(sent).toHaveLength(1)
+    })
+
+    it('asks nothing when it is blank', async () => {
+      LiveController.confirm = vi.fn()
+      await mount(button.replace('Delete it?', ''), '["remove"]')
+
+      document.querySelector('button').click()
+
+      expect(LiveController.confirm).not.toHaveBeenCalled()
+      expect(sent).toHaveLength(1)
+    })
+
+    it("asks a submit button's question rather than its form's", async () => {
+      LiveController.confirm = vi.fn(() => false)
+      await mount(`
+        <form data-action="live#form_$save:prevent" live-confirm="Save?">
+          <button live-confirm="Publish?">Publish</button>
+        </form>
+      `, '["save"]')
+
+      document.querySelector('button').click()
+
+      expect(LiveController.confirm).toHaveBeenCalledOnce()
+      expect(LiveController.confirm).toHaveBeenCalledWith('Publish?', document.querySelector('button'))
+      expect(sent).toHaveLength(0)
+    })
+  })
+
   describe('action', () => {
     it('sends live-value params as they are written', async () => {
       await mount(`

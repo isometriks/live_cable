@@ -78,6 +78,12 @@ subclass with a list of its own still allows only that list. (gem)
   picks the form from the protocol version the page subscribes with, so a tab
   left open across the upgrade keeps working without a reload.
 
+### Added
+
+- **`live-confirm="Delete this?"`** asks before a `live-action` or `live-form`
+  sends anything. Replace `LiveController.confirm` to use a dialog of your
+  own. (npm)
+
 ### Fixed
 
 - **A form in a component was resent on every render, even when nothing in it

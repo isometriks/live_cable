@@ -1,0 +1,10 @@
+<div>
+  <ul>
+    <% notes.each do |note| %>
+      <li live-key="<%= note %>">
+        <%= note %>
+        <button live-action="remove" live-value-note="<%= note %>" live-confirm="Remove <%= note %>?">Remove <%= note %></button>
+      </li>
+    <% end %>
+  </ul>
+</div>
