@@ -74,7 +74,7 @@ RSpec.describe LiveChannel, type: :channel do
     end
 
     it 'subscribes a component that declares streams from a page that speaks the protocol' do
-      subscribe(component: 'stream_feed', id: 'new', protocol: LiveChannel::PROTOCOL)
+      subscribe(component: 'stream_feed', id: 'new', protocol: LiveChannel::STREAM_OPS)
 
       expect(transmissions.last).to have_key('_refresh')
     end
@@ -83,6 +83,38 @@ RSpec.describe LiveChannel, type: :channel do
       subscribe(component: 'counter', id: 'old')
 
       expect(transmissions.last).to have_key('_refresh')
+    end
+
+    describe 'the parts a render left unchanged' do
+      def refresh_after(component, id, protocol, &change)
+        subscribe(component:, id:, protocol:)
+        live_connection.synchronize do
+          change.call(live_connection.get_component("#{component}/#{id}"))
+          live_connection.broadcast_changeset
+        end
+        transmissions.last['_refresh']
+      end
+
+      it 'are left out for a page that can place the rest by index' do
+        parts = refresh_after('shared_counter', 'sparse', LiveChannel::SPARSE_PARTS, &:bump)['p']
+
+        expect(parts).to be_a(Hash)
+        expect(parts.values).to eq(['1'])
+      end
+
+      it 'are null for an older page, whose changed part sits at the same index' do
+        sparse = refresh_after('shared_counter', 'sparse', LiveChannel::SPARSE_PARTS, &:bump)['p']
+        padded = refresh_after('shared_counter', 'padded', LiveChannel::STREAM_OPS, &:bump)['p']
+
+        expect(padded).to include(nil)
+        expect(padded.index(padded.compact.first).to_s).to eq(sparse.keys.first)
+      end
+
+      it 'leave a first render the whole list' do
+        subscribe(component: 'shared_counter', id: 'first', protocol: LiveChannel::SPARSE_PARTS)
+
+        expect(transmissions.last['_refresh']['p']).to be_an(Array)
+      end
     end
 
     it 'transmits an _error when no component could be built' do

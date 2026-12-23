@@ -340,10 +340,10 @@ nested in the diffs of the branches around it:
 ```json
 {
   "h": "f2dfc5e7b3ce",
-  "p": [null, { "d": { "1": { "o": [
+  "p": { "1": { "d": { "1": { "o": [
     ["a", "messages_message_3", ["Cy", "three"]],
     ["d", "messages_message_2"]
-  ] } } }, null]
+  ] } } } }
 }
 ```
 
@@ -365,8 +365,9 @@ component from that copy. See
 An insert of a key the page holds replaces that row where it is, and an update
 or delete of a key it doesn't hold does nothing, because the server doesn't
 know which rows the page has. Clients before 0.8 move a re-inserted row instead,
-so the 0.8 client subscribes with `protocol: 3`, and a component that declares
-streams shows an older page "This page is out of date. Reload to continue."
+so a client since 0.8 subscribes with `protocol: 3` or higher, and a component
+that declares streams shows an older page "This page is out of date. Reload to
+continue."
 
 ### Special Attributes
 

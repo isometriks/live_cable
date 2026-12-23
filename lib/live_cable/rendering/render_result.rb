@@ -56,13 +56,23 @@ module LiveCable
         empty? && child_results.values.all?(&:blank?)
       end
 
-      def as_json
+      # @param sparse [Boolean] Whether unchanged parts are left out and the
+      #   rest keyed by index, rather than padded with nil
+      # @return [Hash]
+      def as_json(sparse: false)
         {
           TEMPLATE => template_hash,
-          PARTS => parts,
+          PARTS => sparse && parts.include?(nil) ? changed_parts : parts,
           STATICS => statics.as_json,
-          CHILDREN => child_results.reject { |_k, v| v.empty? }.as_json,
+          CHILDREN => child_results.reject { |_k, v| v.empty? }.transform_values { |child| child.as_json(sparse:) },
         }.compact_blank
+      end
+
+      private
+
+      # @return [Hash{String=>String, Hash}]
+      def changed_parts
+        parts.each_with_index.filter_map { |part, index| [index.to_s, part] unless part.nil? }.to_h
       end
     end
   end

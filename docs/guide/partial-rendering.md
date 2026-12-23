@@ -846,6 +846,8 @@ Dependency tracking assumes templates are pure. Side effects can cause unexpecte
 
 You can see what parts are sent by watching the ActionCable messages in the browser's network tab (filter by WS or the cable URL). Each message contains a `_refresh` payload with an `h` (template hash) and `p` (parts) field, plus `s` (statics) the first time a control block's structure is used.
 
+A first render sends every part as a list. An update sends only the parts that changed, keyed by their position in the template, so `"p": { "3": "<b>12</b>" }` means only the fourth part changed. A page whose JavaScript is older than 0.9 gets the whole list instead, with `null` for each unchanged part.
+
 ### Template Hashes
 
 The `h` field in render results is a hash of the template path:

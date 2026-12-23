@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 class LiveChannel < ActionCable::Channel::Base
-  # What the client sends as protocol: 3 and up apply stream ops tolerantly
-  PROTOCOL = 3
+  # What the client sends as protocol: from each of these versions on, it
+  # applies stream ops tolerantly, and takes a render without its unchanged parts
+  STREAM_OPS = 3
+  SPARSE_PARTS = 4
 
   # Private so ActionCable does not expose it as an action the client can call
   delegate :live_connection, to: :connection, private: true
@@ -46,7 +48,7 @@ class LiveChannel < ActionCable::Channel::Base
         component.apply_defaults
       end
 
-      raise LiveCable::OutdatedClient if component.class.collection_streams.any? && params[:protocol].to_i < PROTOCOL
+      raise LiveCable::OutdatedClient if component.class.collection_streams.any? && params[:protocol].to_i < STREAM_OPS
 
       live_connection.subscribe_component(component, self, rendered:)
     rescue StandardError, ScriptError => error
