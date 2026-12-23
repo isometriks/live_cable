@@ -107,12 +107,13 @@ module LiveCable
       end
 
       # Consumes shared names the cycle's renders shipped. A sharer that didn't
-      # render keeps them in its own changeset, so it renders them later.
+      # render them, or whose render a callback halted, keeps them in its own
+      # changeset, so it renders them later.
       #
       # @param snapshot [Array<Symbol>] the shared names pending when the renders started
-      # @param rendered [Set<LiveCable::Component>] compared by identity
+      # @param failed [Set<LiveCable::Component>] those an error replaced, compared by identity
       # @return [void]
-      def settle_shared(snapshot, rendered)
+      def settle_shared(snapshot, failed)
         shipped = shipped_shared
         self.shipped_shared = nil
         written = written_after_render
@@ -121,9 +122,9 @@ module LiveCable
         return if pending.empty?
 
         components.each_value do |component|
-          next if rendered.include?(component)
+          next if failed.include?(component)
 
-          names = component.shared_reactive_variables & snapshot
+          names = (component.shared_reactive_variables & snapshot) - shipped[component.live_id].to_a
           containers[component.live_id].mark_dirty(*names) if names.any?
         end
 

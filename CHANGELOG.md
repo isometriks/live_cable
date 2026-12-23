@@ -74,6 +74,10 @@ A loop or condition inside a `tag.*`, `content_tag`, `form_with`, `form_for` or
   it renders, so to LiveCable the form always looked different: a list with a
   `button_to` in each row resent every row when one changed. The forms a socket
   renders now keep their token for as long as it is open. (gem)
+- **A component whose render `before_render` halted never showed a `shared:`
+  variable that changed meanwhile.** The halted render counted as having sent
+  the change, so nothing rendered it once the callback stopped halting. The
+  change now waits for a render that sends it. (gem)
 
 ## 0.8.0 - 2026-12-22
 

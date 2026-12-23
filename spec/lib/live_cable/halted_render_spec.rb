@@ -37,4 +37,17 @@ RSpec.describe 'A render a before_render callback halted' do
 
     expect(pausable.broadcasts(:_refresh).map { |frame| frame[:_refresh][:p].compact }).to eq([['1']])
   end
+
+  it 'renders for a shared change it missed once nothing halts it' do
+    total = live_mount('held_total')
+    Live::HeldTotal.held = true
+    total.perform(:bump)
+    Live::HeldTotal.held = false
+
+    total.perform(:noop)
+
+    expect(total.rendered).to have_css('[data-testid="total"]', exact_text: '1')
+  ensure
+    Live::HeldTotal.held = false
+  end
 end

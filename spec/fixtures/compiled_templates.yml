@@ -71,6 +71,7 @@ structured:
   live/guest_list.html.live.erb: bde151b5c7f972dca654d35b6d5ee510b01802bcaeb33b08b2429432f84e6b76
   live/halting_host.html.live.erb: e769ab977c480588685799ca6947be1cca0baad4496f2f50a06d998082f3339c
   live/halting_sharer.html.live.erb: 5fa3db94a578f80408ecef2887a8ad4da36da2b47c0981efcb0dc6f2144f7a3f
+  live/held_total.html.live.erb: 9615841dd7db633eede556dc4186680b566684e85988066f0303e6ab7a44254c
   live/helper_blocks.html.live.erb: e359494ca4d635c5ecae2a7d8f0235335bc642f293efd5b77b00b1868c13d424
   live/helper_note/_field.html.live.erb: 9c34b0056f51b17161ab011697919ed317d9cb23311342ccdd84381d93878e6f
   live/helper_note/_note.html.live.erb: 72c2309dd85cf650518447065181fdbc16b6657e3a847aa805d1d5ad19b8216d
@@ -357,6 +358,7 @@ plain:
   live/guest_list.html.live.erb: a5f86654a29f8f7e73c6204dd28e0a5546684890df170ddccaaaf62cc1f4d672
   live/halting_host.html.live.erb: e769ab977c480588685799ca6947be1cca0baad4496f2f50a06d998082f3339c
   live/halting_sharer.html.live.erb: 5fa3db94a578f80408ecef2887a8ad4da36da2b47c0981efcb0dc6f2144f7a3f
+  live/held_total.html.live.erb: 9615841dd7db633eede556dc4186680b566684e85988066f0303e6ab7a44254c
   live/helper_blocks.html.live.erb: e359494ca4d635c5ecae2a7d8f0235335bc642f293efd5b77b00b1868c13d424
   live/helper_note/_field.html.live.erb: 9c34b0056f51b17161ab011697919ed317d9cb23311342ccdd84381d93878e6f
   live/helper_note/_note.html.live.erb: 72c2309dd85cf650518447065181fdbc16b6657e3a847aa805d1d5ad19b8216d
