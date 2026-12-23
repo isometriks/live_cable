@@ -94,6 +94,9 @@ an ordinary form does, so an action whose form uses `f.submit` also gets
   adds it, as when Edit replaces a title with a field. (npm)
 - **`live-visible="load_more"`** calls an action when its element scrolls into
   view, for lists that load more as they are scrolled. (npm)
+- **`submit_form(:save, title: 'Milk')`** in tests fills in and submits the
+  form the component rendered, and raises when a field, option or button
+  isn't there. (gem)
 
 ### Fixed
 

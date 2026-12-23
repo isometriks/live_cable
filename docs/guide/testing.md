@@ -88,6 +88,19 @@ form.perform(:update_form, user: { name: 'Alice', email: 'alice@example.com' })
 
 Actions that aren't whitelisted with `actions` raise `LiveCable::Forbidden`, so a forgotten declaration fails loudly in your tests.
 
+### Submitting a Form
+
+`perform` sends whatever params you write, so a test can pass while the form in the template misses a field or names it wrongly. `submit_form` finds the form with that `live-form` action in the rendered HTML and sends what the browser would: the values the form holds, hidden fields and `live-value-*` included, with the ones you give filled in:
+
+```ruby
+form.submit_form(:save, invoice: { number: '1042', paid: true })
+form.submit_form(:save, { title: 'Milk' }, button: 'Save and add another')
+```
+
+Only a field named `button` needs the braces. Name fields as the action's params nest them, or as the form writes them (`'invoice[number]' => '1042'`). Give a checkbox `true` or `false`, and checkboxes that share a name, or a `<select multiple>`, an Array. `button:` is the label or name of the submit button pressed; without it none is sent.
+
+It raises `LiveCable::Error` for something a user couldn't do: a field that's missing or disabled, an option the select doesn't offer, or a button that isn't there. It doesn't run the browser's own validation, such as `required`. For a form in a child component, call it on the [subscribed child](#child-components).
+
 ## Reactive Updates from the Client
 
 `set_reactive` simulates a `live-reactive` input update. Pass the value the browser would send: `true` or `false` for a checkbox, an Array of Strings for a `<select multiple>`, and a String for anything else. Non-writable variables raise, so you can verify your `writable:` declarations:

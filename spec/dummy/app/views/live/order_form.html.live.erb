@@ -1,0 +1,31 @@
+<div>
+  <form id="order" live-form="submit->save change->preview" live-value-order-id="7">
+    <input type="hidden" name="order[token]" value="abc">
+    <input name="order[name]" value="Ann">
+    <textarea name="order[notes]">
+Leave it
+at the door</textarea>
+    <input type="hidden" name="order[gift]" value="0">
+    <input type="checkbox" name="order[gift]" value="1">
+    <input type="checkbox" name="order[extras][]" value="bag" checked>
+    <input type="checkbox" name="order[extras][]" value="card">
+    <input type="radio" name="order[speed]" value="slow" checked>
+    <input type="radio" name="order[speed]" value="fast">
+    <select name="order[size]">
+      <option disabled>Pick one</option>
+      <option value="s">Small</option>
+      <option>Large</option>
+    </select>
+    <select name="order[days][]" multiple>
+      <option value="mon" selected>Monday</option>
+      <option value="tue">Tuesday</option>
+    </select>
+    <input name="order[locked]" value="x" disabled>
+    <input type="file" name="order[photo]">
+    <button name="then" value="close">Save</button>
+    <button name="then" value="another">Save and add another</button>
+  </form>
+  <input name="order[code]" form="order" value="ten">
+  <form live-form="search"><input name="q"></form>
+  <form live-form="search"><input name="q"></form>
+</div>
