@@ -15,7 +15,7 @@ side of the pair a change affects when it isn't both.
   inside it. The compiler now adds the attribute to the element from the call,
   so `<ul>` is enough. Templates that write it compile as before. (gem)
 
-## 0.8.0 - 2026-12-16
+## 0.8.0 - 2026-12-22
 
 ### Upgrading from 0.7
 
