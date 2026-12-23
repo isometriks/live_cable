@@ -456,7 +456,7 @@ Similarly, when broadcasting from anywhere in your app, make sure only authorize
 ✅ Use descriptive channel names that indicate the data type
 ✅ Use JSON coder for structured data
 ✅ Insert into a [collection stream](/guide/collection-streams) for lists that grow with each broadcast
-✅ Use `live-key` attributes for list items to preserve identity
+✅ Give the rows of an ordinary loop a [key](/guide/partial-rendering#row-keys); a collection stream's rows get theirs
 
 ### Don't
 

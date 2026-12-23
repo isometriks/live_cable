@@ -1012,17 +1012,7 @@ When `live-ignore` is present on an element, LiveCable (via morphdom) will skip 
 
 ### `live-key`
 
-The `live-key` attribute acts as a hint for the diffing algorithm to identify elements in a list. This allows elements to be reordered rather than destroyed and recreated, preserving their internal state (like input focus or selection).
-
--   **Usage**: `<div live-key="unique_id">...</div>`
--   **Behavior**: Matches elements across renders to maintain identity.
--   **Notes**:
-    -   The key must be unique within the context of the parent element.
-    -   `id` attributes are also used as keys if `live-key` is not present, but `live-key` is preferred in loops to avoid ID collisions or valid HTML ID constraints.
-    -   Do not use array indices as keys; use a stable identifier from your data (e.g., database ID). If you reorder or add / remove elements from your array the index will no longer match the proper component.
-    -   In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body renders also keys its rows, so the server sends only the rows that changed. A loop body that is only a `live(...)` call is keyed by the child's live id. See [Row Keys](https://livecable.io/guide/partial-rendering#row-keys).
-
-**Example:**
+Identifies a row of a list, so a row that moves keeps its element, along with its focus and what the user typed:
 
 ```erb
 <% todos.each do |todo| %>
@@ -1031,6 +1021,8 @@ The `live-key` attribute acts as a hint for the diffing algorithm to identify el
   </li>
 <% end %>
 ```
+
+An `id` works too. The key must be stable, such as a database id rather than an array index, and unique in the component. [Collection stream](#collection-streams) rows and loops of `live(...)` calls are keyed for you. See [Row Keys](https://livecable.io/guide/partial-rendering#row-keys).
 
 ## Loading States
 

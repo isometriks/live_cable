@@ -244,30 +244,21 @@ A component rendered inside another doesn't need `live-ignore`. The parent's ren
 
 ### `live-key`
 
-Provides identity hints for list items to preserve DOM elements during reordering.
+Identifies a row of a list, so a row that moves keeps its element, along with
+its focus and what the user typed:
 
-**Usage:**
 ```erb
 <ul>
   <% items.each do |item| %>
-    <li live-key="<%= item.id %>">
-      <%= item.name %>
-    </li>
+    <li live-key="<%= item.id %>"><%= item.name %></li>
   <% end %>
 </ul>
 ```
 
-**When to use:**
-- Lists that can be reordered
-- Dynamic lists where items can be added/removed
-- When you want to preserve input focus or other element state
-
-In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body renders also keys its rows, so the server sends only the rows that changed and the client patches them in place. A loop body that is only a `live(...)` call needs no key: its rows are keyed by the child's live id. See [Row Keys](/guide/partial-rendering#row-keys).
-
-**Best practices:**
-- Use stable identifiers (database IDs, UUIDs)
-- Don't use array indices
-- Ensure keys are unique within the parent element
+An `id` works too. [Collection stream](/guide/collection-streams) rows and
+loops of `live(...)` calls are keyed for you. See
+[Row Keys](/guide/partial-rendering#row-keys) for what a key may be and what it
+saves.
 
 ### `live-stream`
 

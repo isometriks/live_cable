@@ -332,6 +332,10 @@ A collection stream's rows stay out of that morph. When a render changes somethi
 
 Rows are matched by key when the loop body renders a single element with an `id` or `live-key` attribute that contains Ruby, as in the example above. The key is read before the row renders, so its Ruby may only read the loop's own variables: `todo.id`, `todo[:id]`, `"todo-#{todo.id}"` or `dom_id(todo)` all work, while something like `cycle('a', 'b')` or `n += 1` leaves the loop unkeyed. Without a key, rows are matched by position, which is still correct but sends every row after an insertion or removal. If two rows render the same key, that render matches by position.
 
+Use a stable value from your data, such as a database id, not an array index, which changes when a row is added or removed. A key must be unique in the component: when two loops show the same records, give each its own prefix, such as `dom_id(todo, :done)`. Give a row one of the two attributes, not both.
+
+A [collection stream](/guide/collection-streams#row-ids)'s rows need no key from you: LiveCable gives each one its `id`.
+
 In development, LiveCable logs a warning, once per loop, for a loop without a key whose rows render form fields (`<input>`, `<select>`, `<textarea>` or a form helper such as `f.text_field`), or that renders more than 50 rows in one render. Matched by position, text the user typed in one row can end up in another after a row above it is added or removed, and a long list is resent from the change down. The warning names the template's file and line and the fix:
 
 ```text

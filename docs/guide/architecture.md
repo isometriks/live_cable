@@ -371,18 +371,7 @@ streams shows an older page "This page is out of date. Reload to continue."
 ### Special Attributes
 
 - **`live-ignore`**: Skip updating this element and its children, such as a `<turbo-frame>` Turbo navigates or a third-party widget (see [`live-ignore`](/api/helpers#live-ignore))
-- **`live-key`**: Identity hint for list items (preserves DOM elements during reordering), and in a `.live.erb` loop the key of its rows (see [Row Keys](/guide/partial-rendering#row-keys))
-
-Example:
-```erb
-<% items.each do |item| %>
-  <li live-key="<%= item.id %>">
-    <%= item.name %>
-  </li>
-<% end %>
-```
-
-When items are reordered, morphdom uses `live-key` to move existing elements instead of destroying and recreating them.
+- **`live-key`**: Identifies a row of a list, so morphdom moves its element instead of rebuilding it (see [Row Keys](/guide/partial-rendering#row-keys))
 
 ### Performance Comparison
 
