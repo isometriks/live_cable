@@ -1,0 +1,15 @@
+<div>
+  <% y ||= name %>
+  <span id="y"><%= y %></span>
+  <% z = nil %>
+  <% z ||= n %>
+  <span id="z"><%= z %></span>
+  <% acc = +'' %>
+  <% acc << name %>
+  <% acc += n.to_s %>
+  <span id="acc"><%= acc %></span>
+  <% if flag %><% w ||= 'flagged' %><% end %>
+  <span id="w"><%= w.inspect %></span>
+  <% w ||= "late-#{n}" %>
+  <span id="w2"><%= w %></span>
+</div>

@@ -1,0 +1,25 @@
+<div>
+  <% case { name:, n: } %>
+  <% in { name: who, n: 2.. } %>
+    <% kind = 'big' %>
+    <% num = n %>
+  <% in { name: } %>
+    <% kind = 'small' %>
+  <% end %>
+  <b id="kind"><%= kind %></b>
+  <b id="who"><%= who.inspect %></b>
+  <b id="num"><%= num.inspect %></b>
+  <b id="name"><%= name.inspect %></b>
+  <% case items.to_a %>
+  <% in [] %>
+    <% shape = 'empty' %>
+  <% in [only] %>
+    <% shape = "one #{only}" %>
+  <% in [head, *tail] %>
+    <% shape = "many #{head} #{tail.size}" %>
+  <% end %>
+  <b id="shape"><%= shape %></b>
+  <% pinned = n %>
+  <% case n %><% in ^pinned %><% pin_ok = true %><% end %>
+  <b id="pin"><%= pin_ok.inspect %></b>
+</div>

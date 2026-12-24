@@ -1,0 +1,27 @@
+<div>
+  <% format = "F#{n}" %>
+  <b id="format"><%= format %></b>
+  <% p = n %>
+  <b id="p"><%= p %></b>
+  <% test = n + 1 %>
+  <b id="test"><%= test %></b>
+  <% method = "M#{n}" %>
+  <b id="method"><%= method %></b>
+  <% hash = { n: } %>
+  <b id="hash"><%= hash[:n] %></b>
+  <% display = name %>
+  <b id="display"><%= display %></b>
+  <% select = items.to_a %>
+  <b id="select"><%= select.join %></b>
+  <% open = flag %>
+  <b id="open"><%= open %></b>
+  <% puts = n * 3 %>
+  <b id="puts"><%= puts %></b>
+  <% freeze = "fz#{n}" %>
+  <b id="freeze"><%= freeze %></b>
+  <% send = "snd#{n}" %>
+  <b id="send"><%= send %></b>
+  <% items.each do |format| %><i><%= format %></i><% end %>
+  <b id="fmt-call"><%= format('%03d', n) %></b>
+  <b id="rand"><%= rand(1) %></b>
+</div>

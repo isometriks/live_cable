@@ -1,0 +1,7 @@
+<div>
+  <% fmt = ->(name) { "<#{name}>" } %>
+  <b id="f"><%= fmt.(n) %>/<%= name %></b>
+  <% wrap = lambda do |v| %><% end %>
+  <% mk = proc { |title = n| title } %>
+  <b id="mk"><%= mk.call %>/<%= title %></b>
+</div>

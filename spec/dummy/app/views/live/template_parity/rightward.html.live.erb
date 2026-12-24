@@ -1,0 +1,10 @@
+<div>
+  <% { n:, name: } => { n: count_v, name: nm } %>
+  <b id="r1"><%= count_v %>-<%= nm %></b>
+  <% n => n2 %>
+  <b id="r2"><%= n2 %></b>
+  <% matched = (name in String => s_name) %>
+  <b id="r3"><%= matched %>-<%= s_name %></b>
+  <% (n > 1) => big %>
+  <b id="r4"><%= big %></b>
+</div>

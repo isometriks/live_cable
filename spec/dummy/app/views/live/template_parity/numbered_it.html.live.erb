@@ -1,0 +1,8 @@
+<div>
+  <span id="it"><%= items.map { it.upcase }.join(',') %></span>
+  <span id="n1"><%= items.map { _1 * n }.join(',') %></span>
+  <% it = "I#{n}" %>
+  <span id="outer-it"><%= items.map { it }.join(',') %></span>
+  <span id="plain-it"><%= it %></span>
+  <% items.each do %><b><%= it %></b><% end %>
+</div>

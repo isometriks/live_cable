@@ -1,0 +1,10 @@
+<div>
+  <% val = "v#{n}" %>
+  <%= form_with url: '/', id: 'f' do |f| %>
+    <%= f.text_field :name, value: val %>
+    <% inner_val = val.upcase %>
+    <%= f.hidden_field :other, value: inner_val %>
+  <% end %>
+  <%= link_to '/', id: 'l' do %><%= val %>-<%= name %><% end %>
+  <%= content_tag :p, id: 'ct' do %><% items.each do |i| %><%= val %><%= i %><% end %><% end %>
+</div>

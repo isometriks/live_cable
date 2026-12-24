@@ -1,0 +1,7 @@
+<div>
+  <b id="before"><%= items.size %></b>
+  <% items = items.to_a.reverse rescue ['rescued'] %>
+  <b id="rev"><%= items.inspect %></b>
+  <% n ||= 42 %>
+  <b id="n"><%= n %></b>
+</div>

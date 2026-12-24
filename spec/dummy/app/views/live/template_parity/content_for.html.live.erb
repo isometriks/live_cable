@@ -1,0 +1,6 @@
+<div>
+  <% content_for :side do %>S<%= n %><% end %>
+  <b id="side"><%= content_for(:side) %></b>
+  <% provide :t, "prov#{n}" %>
+  <b id="prov"><%= content_for(:t) %></b>
+</div>

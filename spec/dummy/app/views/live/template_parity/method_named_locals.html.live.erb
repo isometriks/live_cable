@@ -1,0 +1,15 @@
+<div>
+  <b id="t0"><%= title %></b>
+  <% title = "local-#{n}" %>
+  <b id="t1"><%= title %></b>
+  <b id="t2"><%= title() %></b>
+  <b id="t3"><%= self.title %></b>
+  <b id="t4"><%= component.title %></b>
+  <% n = 100 %>
+  <b id="n1"><%= n %></b>
+  <b id="n2"><%= n() %></b>
+  <b id="n3"><%= self.n %></b>
+  <% name = name() + '!' %>
+  <b id="name"><%= name %></b>
+  <b id="dn"><%= display_name %></b>
+</div>

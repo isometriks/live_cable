@@ -1,0 +1,14 @@
+<div>
+  <% item = "outer-#{n}" %>
+  <% items.each do |item| %><i><%= item %></i><% end %>
+  <b id="after"><%= item %></b>
+  <% [n].each { |v; item| item = v } %>
+  <b id="after2"><%= item %></b>
+  <% items.each do |name| %><u><%= name %></u><% end %>
+  <em id="name"><%= name %></em>
+  <% items.each_with_index do |(title), idx| %><s><%= title %><%= idx %></s><% end %>
+  <em id="title"><%= title %></em>
+  <% [[n, n + 1]].each do |(p1, p2)| %><q><%= p1 + p2 %></q><% end %>
+  <% items.each do |label| %><% label = label.upcase %><% end %>
+  <em id="label"><%= label %></em>
+</div>

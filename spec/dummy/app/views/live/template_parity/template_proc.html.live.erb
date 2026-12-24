@@ -1,0 +1,6 @@
+<div>
+  <% row = proc do |i| %><li class="r<%= n %>"><%= i %></li><% end %>
+  <ul id="u1"><% items.each do |i| %><%= capture(i, &row) %><% end %></ul>
+  <ul id="u2"><%= safe_join(items.map { |i| capture(i, &row) }) %></ul>
+  <%= tag.ul(id: 'u3') { capture('z', &row) } %>
+</div>

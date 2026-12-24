@@ -1,0 +1,6 @@
+<div>
+  <% for i in items %><i><%= title %></i><% title = "#{i}#{n}" %><% end %>
+  <b id="title"><%= title.inspect %></b>
+  <% while (j ||= 0) < 2 %><s><%= label %></s><% label = "w#{j}#{n}" %><% j += 1 %><% end %>
+  <b id="label"><%= label %></b>
+</div>

@@ -1,0 +1,14 @@
+<div>
+  <% rows = items.to_a %>
+  <% if flag %>
+    <% rows = rows.map(&:upcase) %>
+  <% end %>
+  <ul><% rows.each do |r| %><li><%= r %></li><% end %></ul>
+  <% sel = rows.first %>
+  <% unless sel %><% sel = 'none' %><% end %>
+  <b id="sel"><%= sel %></b>
+  <% for r2 in rows %><% end %>
+  <% if r2 %><b id="r2"><%= r2 %></b><% end %>
+  <% for r2 in [n] %><b id="r2b"><%= r2 %></b><% end %>
+  <b id="r2c"><%= r2 %></b>
+</div>

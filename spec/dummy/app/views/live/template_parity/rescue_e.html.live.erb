@@ -1,0 +1,17 @@
+<div>
+  <% begin; raise "boom#{n}" if n > 1; rescue => e; end %>
+  <b id="e"><%= e&.message.inspect %></b>
+  <% begin %>
+    <%= Integer("x#{n}") %>
+  <% rescue ArgumentError => err %>
+    rescued
+  <% end %>
+  <b id="err"><%= err.class %></b>
+  <% begin %>
+    <% raise KeyError, "k#{n}" if flag %>
+  <% rescue KeyError => kerr %>
+  <% ensure %>
+    <% ensured = "ens#{n}" %>
+  <% end %>
+  <b id="kerr"><%= kerr&.message.inspect %>/<%= ensured %></b>
+</div>

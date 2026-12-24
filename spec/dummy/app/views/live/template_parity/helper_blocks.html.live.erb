@@ -1,0 +1,15 @@
+<div>
+  <% x = "X#{n}" %>
+  <% cls = "c#{n}" %>
+  <%= tag.div(class: cls) do %><%= x %><% end %>
+  <%= content_tag :p, x, id: 'ct' %>
+  <%= link_to x, "#n#{n}" %>
+  <% captured = capture do %><b><%= name %></b><% end %>
+  <span id="cap"><%= captured %></span>
+  <% cap2 = capture { x * 2 } %>
+  <span id="cap2"><%= cap2 %></span>
+  <%= tag.ul do %>
+    <% items.each do |it_| %><%= tag.li("#{x}-#{it_}") %><% end %>
+  <% end %>
+  <%= safe_join([x, name], '/') %>
+</div>

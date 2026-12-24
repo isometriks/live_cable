@@ -1,0 +1,12 @@
+<div>
+  <% case n %>
+  <% when 1 %>
+    <% kind = 'one' %>
+  <% when 2 %>
+    <% kind = 'two' %>
+  <% else %>
+    <% kind = 'many' %><% extra = n %>
+  <% end %>
+  <b id="kind"><%= kind %></b>
+  <b id="extra"><%= extra.inspect %></b>
+</div>

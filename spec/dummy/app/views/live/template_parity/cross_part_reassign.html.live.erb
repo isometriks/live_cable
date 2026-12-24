@@ -1,0 +1,13 @@
+<div>
+  <% x = n * 10 %>
+  <span id="a"><%= x %></span>
+  <% x += 1 if flag %>
+  <span id="b"><%= x %></span>
+  <% x ||= 99 %>
+  <span id="c"><%= x %></span>
+  <% x = nil unless flag %>
+  <% x ||= n + 500 %>
+  <span id="d"><%= x %></span>
+  <% x &&= x * 2 %>
+  <span id="e"><%= x %></span>
+</div>
