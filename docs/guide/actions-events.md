@@ -42,6 +42,16 @@ end
 Only methods explicitly listed in `actions` can be called from the frontend. This prevents unauthorized access to internal component methods.
 :::
 
+A subclass inherits its parent's `actions`, except any it makes private. One that lists its own allows only those, so repeat the parent's to add to them:
+
+```ruby
+module Live
+  class AdminTodoList < TodoList
+    actions(*superclass.allowed_actions, :purge)
+  end
+end
+```
+
 ## Action Parameters
 
 Action methods can optionally accept a `params` argument:
@@ -228,6 +238,27 @@ Use `live-form` to serialize and submit entire forms.
 
 The reply to a `live-form` submission gives that form's fields, hidden ones included, and fields tied to it with `form=`, the values the server rendered. Any other render, including the reply to a button or another field in the same form, leaves a field the user typed into (any `<input>` other than a checkbox, radio, file, hidden or button, and a `<textarea>`) as typed unless the server's value for it changed. A checkbox, radio or select takes the server's value, except in a render that only [patched rows in place](/guide/partial-rendering#patching-rows-in-place) and doesn't answer the component's own message, which leaves the fields outside those rows as the user set them. Render each field's current value, as the fields above do: otherwise the select goes back to its first option and the input to blank, while the page shows the new value elsewhere.
 
+The button that submitted the form is sent with its fields when it has a `name`, as in an ordinary form, so one action can serve two buttons:
+
+```erb
+<form live-form="save">
+  <input type="text" name="title">
+  <button name="then" value="close">Save</button>
+  <button name="then" value="another">Save and add another</button>
+</form>
+```
+
+```ruby
+def save(params)
+  todos << params[:title]
+  self.open = params[:then] == 'another'
+end
+```
+
+Pressing Enter in a field submits with the form's first submit button, so put the usual one first. `f.submit` names its button `commit`, so its label arrives as `params[:commit]`.
+
+A `live-form` can't upload files. A file field is left out of what it sends, and the browser console says so when one was chosen. Put the file in an ordinary form that posts to a controller, or upload it first, for example with Active Storage's `DirectUpload`, and send the signed id it returns in a hidden field.
+
 A form with a row per record, such as one built by `fields_for` or nested attributes, needs a key on each row's element, or rows are matched by position and what the user typed can move to another row when one is removed. See [Rows That `fields_for` Builds](/guide/partial-rendering#rows-that-fields-for-builds).
 
 The action method receives all form fields as parameters:
@@ -291,6 +322,96 @@ end
 ```
 
 With `form_with model:`, the fields render the model's values, which still hold what was submitted, along with its errors.
+
+### Asking First with `live-confirm`
+
+Add `live-confirm` with a question to have the user agree before anything is sent:
+
+```erb
+<button live-action="delete" live-value-id="<%= todo.id %>" live-confirm="Delete this todo?">Delete</button>
+```
+
+On a `live-form` it asks at each event that would send the form, before any `live-debounce`. On a submit button inside the form it asks only for that button, in place of the form's own question. A blank value asks nothing, on a button even when its form has a question, so the question can be conditional: `live-confirm="<%= 'Discard changes?' if dirty %>"`. `live-reactive` fields don't ask.
+
+Put it on buttons and forms. A checkbox or select has already changed by the time it asks, and stays changed if the answer is no.
+
+It uses the browser's `confirm` box. To use a dialog of your own, replace `LiveController.confirm` where you register the controller. It gets the question and the element, and returns `true` or `false`, or a promise of one:
+
+```javascript
+LiveController.confirm = (message, element) => myDialog.ask(message)
+```
+
+What is sent is what the page held when the question was asked. Until the promise settles, the same element doesn't ask again, so settle it however the dialog closes.
+
+### Moving Focus with `live-focus`
+
+When an action replaces the button that was clicked, the browser drops focus to the top of the page, and someone on a keyboard loses their place. Mark where it should go with `live-focus`:
+
+```erb
+<% if editing %>
+  <form live-form="save">
+    <input name="title" value="<%= title %>" live-focus>
+    <button>Save</button>
+  </form>
+<% else %>
+  <h2><%= title %></h2>
+  <button live-action="edit" live-focus>Edit</button>
+<% end %>
+```
+
+Clicking Edit puts the cursor in the field, and saving puts focus back on Edit.
+
+An element takes focus when it arrives, or gains the attribute, in the reply to an action this component called. One that was already there doesn't take it again. The reply to a `live-reactive` field or to `live-visible` doesn't move focus, so typing and scrolling aren't interrupted. A render someone else caused, such as a broadcast, never moves focus, and neither does the page load; use `autofocus` for that. If a reply brings several, the first gets it.
+
+### Loading More on Scroll with `live-visible`
+
+`live-visible` calls an action when its element scrolls into view. Put it on an element after a list, and render that element only while there is more to load:
+
+```erb
+<ul>
+  <% posts.each do |post| %>
+    <li id="<%= dom_id(post) %>"><%= post.title %></li>
+  <% end %>
+</ul>
+
+<% if more? %>
+  <p live-visible="load_more">Loading more…</p>
+<% end %>
+```
+
+```ruby
+reactive :limit, -> { 20 }
+
+actions :load_more
+
+def posts = Post.order(id: :desc).limit(limit)
+
+def more? = limit < Post.count
+
+def load_more
+  self.limit += 20
+end
+```
+
+It takes `live-value-*` params, as `live-action` does, and sends one message at a time. If the element is still in view after the reply, because the rows didn't fill the screen, the action runs again, but only if the number of elements in the component changed. An action that finds nothing more to show runs once, not in a loop.
+
+While the element stays in view, a broadcast that adds or removes elements makes the action run again too. Use it to load more, not for something that should happen once, such as marking a chat read.
+
+The page load counts as soon as it connects. A list that JavaScript scrolls to its end, such as a chat, is at its top until then, so the element at its top would load a page straight away. Leave the attribute off until the component has connected:
+
+```ruby
+reactive :ready, -> { false }
+
+after_connect { self.ready = true }
+```
+
+```erb
+<% if more? %>
+  <p <% if ready %>live-visible="load_older"<% end %>>Loading older messages…</p>
+<% end %>
+```
+
+For a list long enough to page through, a [collection stream](/guide/collection-streams#loading-older-messages) sends only the new rows. The same attribute works there, at the top of a chat for older messages too.
 
 ### The `live-reactive` Attribute
 

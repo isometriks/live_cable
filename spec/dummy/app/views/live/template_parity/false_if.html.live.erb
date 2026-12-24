@@ -1,0 +1,13 @@
+<div>
+  <% if flag %><% late = 'set' %><% end %>
+  <b id="late"><%= late.inspect %></b>
+  <% q = 'orig' %>
+  <% if flag %><% q = "changed-#{n}" %><% end %>
+  <b id="q"><%= q %></b>
+  <% unless flag %><% r = n %><% end %>
+  <b id="r"><%= r.inspect %></b>
+  <% if false %><% never = 1 %><% end %>
+  <b id="never"><%= never.inspect %></b>
+  <%= (only_in_expr = n * 7) if flag %>
+  <b id="oie"><%= only_in_expr.inspect %></b>
+</div>

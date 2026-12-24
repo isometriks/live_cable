@@ -1,0 +1,12 @@
+<div>
+  <% a, (b, *c), d = [n, [n + 1, n + 2, n + 3], n + 4] %>
+  <span id="a"><%= a %>|<%= b %>|<%= c.inspect %>|<%= d %></span>
+  <% *init, last = items.to_a %>
+  <span id="il"><%= init.join(',') %>-<%= last.inspect %></span>
+  <% first, = items.to_a %>
+  <span id="f"><%= first.inspect %></span>
+  <% h, k = { 'n' => n }.first %>
+  <span id="hk"><%= h %>=<%= k %></span>
+  <% m1 = m2 = n * 3 %>
+  <span id="mm"><%= m1 %>/<%= m2 %></span>
+</div>

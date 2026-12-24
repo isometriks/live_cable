@@ -6,7 +6,7 @@
   </form>
   <button live-action="toggle" data-testid="toggle"><%= expanded ? 'Hide messages' : 'Show messages' %></button>
   <% if expanded %>
-    <ul class="messages" live-stream="messages" data-testid="messages">
+    <ul class="messages" data-testid="messages">
       <%= live_stream_for :messages do |message| %>
         <%= render 'live/chat/message', message: %>
       <% end %>

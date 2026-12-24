@@ -1,0 +1,10 @@
+<div>
+  <% label = "P#{n}" %>
+  <%= render 'shared/label_box', label: %>
+  <%= render partial: 'shared/label_box', locals: { label: label.upcase } %>
+  <%= render 'shared/label_box', label: name %>
+  <%= render partial: 'shared/label_box', collection: items, as: :label %>
+  <% opts = { label: "opt#{n}" } %>
+  <%= render 'shared/label_box', **opts %>
+  <%= render 'shared/label_box', label: title %>
+</div>

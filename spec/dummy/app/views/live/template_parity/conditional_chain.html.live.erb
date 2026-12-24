@@ -1,0 +1,13 @@
+<div>
+  <% if flag %>
+    <% g = 'flagged' %>
+  <% elsif n > 2 %>
+    <% g = 'big' %>
+  <% end %>
+  <b id="g"><%= g.inspect %>-<%= name %></b>
+  <% msg = 'base' %>
+  <% if flag %><% msg += '+f' %><% end %>
+  <% if n > 1 %><% msg += "+n#{n}" %><% end %>
+  <b id="msg"><%= msg %></b>
+  <% if flag %><b id="inside"><%= msg %>/<%= g %></b><% end %>
+</div>

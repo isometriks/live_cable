@@ -50,6 +50,9 @@ function mount(element, defaults = '') {
     element,
     statusValue: 'disconnected',
     finishLoading: () => loading.finish(),
+    rendered() {},
+    messagesLost() {},
+    movesFocus: true,
     resetLoading: () => loading.reset(),
     get isLoading() { return loading.active },
     get inFlight() { return loading.inFlight },
@@ -565,6 +568,46 @@ describe('a field the user typed into and left', () => {
       expect(element.querySelector('li').textContent).toBe('One!')
       expect([all.checked, bulk.value]).toEqual([false, ''])
     })
+  })
+})
+
+describe('live-focus', () => {
+  const pad = (id, field) => `<div live-id="${id}" live-component="pad"><button>Edit</button>${field}</div>`
+
+  function mountPad(field = '') {
+    const { id, element } = rootElement('pad')
+    const probe = mount(element)
+    const render = (reply, html) => probe.handlers.received({ _refresh: { h: 'pad', p: [pad(id, html)] }, _reply: reply })
+    render(false, field)
+    probe.handlers.connected()
+    element.querySelector('button').focus()
+    return { ...probe, element, render }
+  }
+
+  it('focuses an element the reply adds', () => {
+    const { element, render, send } = mountPad()
+    send(element.querySelector('button'))
+
+    render(true, '<input name="title" live-focus>')
+
+    expect(document.activeElement).toBe(element.querySelector('input'))
+  })
+
+  it('leaves focus alone in a render that answers nothing here', () => {
+    const { element, render } = mountPad()
+
+    render(false, '<input name="title" live-focus>')
+
+    expect(document.activeElement).toBe(element.querySelector('button'))
+  })
+
+  it('leaves focus alone when the element was there already', () => {
+    const { element, render, send } = mountPad('<input name="title" live-focus>')
+    send(element.querySelector('button'))
+
+    render(true, '<input name="title" live-focus><p>Saved</p>')
+
+    expect(document.activeElement).toBe(element.querySelector('button'))
   })
 })
 

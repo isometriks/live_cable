@@ -69,11 +69,10 @@ end
 ### `stream(name, initial = nil, dom_id: nil, limit: nil, keep: nil)`
 
 Declare a collection stream: a list whose rows the server doesn't keep. A
-template renders it with `live_stream_for`, as the only content of an element
-whose `live-stream` attribute is the stream's name:
+template renders it with `live_stream_for`, as the only content of an element:
 
 ```erb
-<ul live-stream="messages">
+<ul>
   <%= live_stream_for :messages do |message| %>
     <li><%= message.body %></li>
   <% end %>
@@ -140,6 +139,8 @@ A method with a required, optional or named splat positional argument is called 
 ```ruby
 actions :increment, :decrement, :reset
 ```
+
+A subclass without an `actions` list of its own inherits its parent's, except those it makes private; one with a list allows only what it lists. `allowed_actions` returns the list, so `actions(*superclass.allowed_actions, :purge)` adds to it.
 
 ### `compound`
 
@@ -208,6 +209,14 @@ before_dispatch :authorize!
 Run before every action and `live-reactive` write sent by the client, and
 nothing else. `throw :abort` skips the message. See
 [Authorizing Every Message](/guide/architecture#authorizing-every-message).
+
+```ruby
+after_reactive :back_to_first_page, only: :query
+```
+
+Run after a `live-reactive` write sent by the client, for the variables in
+`only:` or for all. See
+[Reacting to a Client's Write](/guide/reactive-variables#reacting-to-a-client-s-write).
 
 ## Instance Methods
 

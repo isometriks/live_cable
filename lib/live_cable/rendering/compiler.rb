@@ -34,6 +34,8 @@ module LiveCable
       RECEIVERLESS_KEY_CALLS = %i[dom_id].freeze
 
       KEY_ATTRIBUTES = %w[live-key id].freeze
+      # The tokens that can open a structured block: a structured helper's is its block tag's
+      OPENING_TYPES = %i[code expr_block expr_block_escaped].freeze
       OPAQUE_MARKERS = %i[opaque_open opaque_close].freeze
 
       # A block around the point being compiled that a stream can't sit in:
@@ -52,10 +54,29 @@ module LiveCable
 
       # Where the browser's parser would move rows out of their container
       STREAM_CONTAINER_TAGS = {
-        'table' => 'the browser moves rows out of a <table>: put live-stream on its <tbody>',
+        'table' => 'the browser moves rows out of a <table>: put the call in its <tbody>',
         'p' => 'a <p> can only hold inline content: use a <div>',
       }.freeze
       FOREIGN_TAGS = %w[svg math].freeze
+
+      # Helpers that write their block once, in place, between an open and a
+      # close tag they build, so their body can compile to a tree
+      STRUCTURED_HELPERS = %w[
+        ActionView::Helpers::TagHelper#tag ActionView::Helpers::TagHelper#content_tag
+      ].freeze
+
+      # The same, among Rails' form helpers, which Herb has no element for.
+      # fields_for isn't one: it writes its block once per record.
+      FORM_HELPERS = %i[form_with form_for form_tag].freeze
+
+      # Helpers whose id: or live-key: Herb reads as the id of the one element they write
+      KEYED_HELPERS = (STRUCTURED_HELPERS + %w[ActionView::Helpers::UrlHelper#link_to]).freeze
+
+      # The control nodes worth splitting a helper's body for
+      STRUCTURAL_NODES = [
+        Herb::AST::ERBIfNode, Herb::AST::ERBUnlessNode, Herb::AST::ERBCaseNode, Herb::AST::ERBCaseMatchNode,
+        Herb::AST::ERBForNode, Herb::AST::ERBWhileNode, Herb::AST::ERBUntilNode, Herb::AST::ERBBlockNode
+      ].freeze
 
       # @param engine [LiveCable::Rendering::Renderer]
       # @param options [Hash] Herb's compiler options
@@ -66,9 +87,13 @@ module LiveCable
       # @param marks [LineMap::Marks, nil] Records where each tag's Ruby came
       #   from; nil leaves the code unmarked
       # @param file [String, nil] The identifier of the file being compiled
-      def initialize(engine, options = {}, structured: true, live_partials: nil, marks: nil, file: marks&.files&.first)
+      # @param helpers [HelperIndex, nil] The helper elements in the file; nil
+      #   compiles every block helper to one HTML value
+      def initialize(engine, options = {}, structured: true, live_partials: nil, marks: nil, file: marks&.files&.first,
+                     helpers: nil)
         super(engine, options)
 
+        @helpers = helpers
         @structured = structured
         @live_partials = live_partials
         @marks = marks
@@ -76,6 +101,7 @@ module LiveCable
         @enclosing = []
         @stream_sites = {}
         @stream_containers = {}.compare_by_identity
+        @unnamed_containers = {}.compare_by_identity
         @row_root = nil
         @unsupported = nil
         @next_tag = nil
@@ -131,6 +157,8 @@ module LiveCable
           wrap_block do
             visit_loop(node) { visit_all(node.body) }
           end
+        elsif structured_helper?(node)
+          visit_structured_helper(node)
         else
           wrap_block(:opaque) do
             enclosed(:helper, construct_label(node), node) { super }
@@ -148,19 +176,25 @@ module LiveCable
         super
       end
 
-      # A stream row's root element gets the row's key as its id, first
+      # A stream row's root element gets the row's key as its id, and a stream's
+      # container its live-stream, each first
       #
       # @param node [Herb::AST::HTMLOpenTagNode]
       # @return [void]
       def visit_html_open_tag_node(node)
-        return super unless row_root.equal?(node)
+        stream = unnamed_containers.delete(node)
+        return super unless stream || row_root.equal?(node)
 
-        self.row_root = nil
         add_text(node.tag_opening&.value || '<')
         add_text(node.tag_name.value)
-        add_text(' id="')
-        add_expression_with_escaping(Streams::KEY, should_escape_output?('<%='))
-        add_text('"')
+        if stream
+          add_text(" live-stream=\"#{stream}\"")
+        else
+          self.row_root = nil
+          add_text(' id="')
+          add_expression_with_escaping(Streams::KEY, should_escape_output?('<%='))
+          add_text('"')
+        end
         visit_all(node.children)
         add_text(node.tag_closing&.value || '>')
       end
@@ -389,6 +423,9 @@ module LiveCable
       # @return [LiveCable::Rendering::LivePartials::Inliner, nil]
       attr_reader :live_partials
 
+      # @return [LiveCable::Rendering::HelperIndex, nil]
+      attr_reader :helpers
+
       # @return [LiveCable::Rendering::LineMap::Marks, nil]
       attr_reader :marks
 
@@ -417,6 +454,10 @@ module LiveCable
       #   Each stream call whose container has been checked, until it is visited
       attr_reader :stream_containers
 
+      # @return [Hash{Herb::AST::HTMLOpenTagNode=>String}] The open tags to give
+      #   a live-stream attribute, and the stream each one holds
+      attr_reader :unnamed_containers
+
       # @return [String, nil] Why the last block couldn't be built as a tree
       attr_accessor :unsupported
 
@@ -442,7 +483,7 @@ module LiveCable
         opening, closing, unkeyed = partial_structure(node, site)
 
         nested = self.class.new(engine, { escape: }, structured:, live_partials: live_partials.nested(site.file),
-          marks:, file: site.file.template.identifier)
+          marks:, file: site.file.template.identifier, helpers: helpers && site.file.helpers)
         nested_enclosing = enclosing
         nested_enclosing += [Enclosing.new(:loop, 'render collection:', location(node), unkeyed)] if site.collection?
         nested.enter(self, nested_enclosing)
@@ -665,9 +706,9 @@ module LiveCable
       # @return [Boolean]
       def structured_block?(block_tokens)
         first = block_tokens.find { |type, value| type != :text || !value.empty? }
-        return false unless first && first[0] == :code && first[2].is_a?(Structure)
+        return false unless first && OPENING_TYPES.include?(first[0]) && first[2].is_a?(Structure)
 
-        %i[cond_open loop_open partial_open stream_open].include?(first[2].ops.first.first)
+        %i[cond_open loop_open partial_open stream_open helper_open].include?(first[2].ops.first.first)
       end
 
       # @param token_list [Array<Array>]
@@ -760,8 +801,8 @@ module LiveCable
       def visit_stream(node, call)
         check_stream_placement!(call)
         unless stream_containers.delete(node)
-          call.error!("live_stream_for :#{call.name} must be the only content of an element with " \
-                      "live-stream=\"#{call.name}\", such as <ul live-stream=\"#{call.name}\">")
+          call.error!("live_stream_for :#{call.name} must be the only content of the element " \
+                      'around it, such as a <ul>')
         end
 
         if (other = stream_sites[call.name])
@@ -788,6 +829,88 @@ module LiveCable
         self.row_root = outer_root
       end
 
+      # @param node [Herb::AST::ERBContentNode, Herb::AST::ERBBlockNode] An output tag
+      # @param sources [Array<String>] The helpers to look for
+      # @return [Herb::AST::HTMLElementNode, nil] The element Herb sees the helper in it write
+      def helper_element(node, sources)
+        return unless helpers && node.tag_opening.value.start_with?('<%=')
+
+        element = helpers.element_for(node)
+        element if element && sources.include?(element.element_source)
+      end
+
+      # Herb finds a helper inside a condition too (`tag.li(…) if item`), where
+      # it may not be called.
+      #
+      # @param node [Herb::AST::ERBContentNode, Herb::AST::ERBBlockNode] An output tag
+      # @return [Boolean] Whether the tag, up to its block's end, is one method call
+      def whole_call?(node)
+        code = node.content.value
+        code = "#{code}\n#{node.end_node&.content&.value}" if node.is_a?(Herb::AST::ERBBlockNode)
+        parsed = Prism.parse(code)
+        call = parsed.value.statements.body.first if parsed.success? && parsed.value.statements.body.one?
+        return false unless call.is_a?(Prism::CallNode)
+
+        !node.is_a?(Herb::AST::ERBBlockNode) || call.block.is_a?(Prism::BlockNode)
+      end
+
+      # @param node [Herb::AST::ERBBlockNode]
+      # @return [Boolean]
+      def structured_helper?(node)
+        return false unless helpers && whole_call?(node)
+
+        element = helper_element(node, STRUCTURED_HELPERS)
+        writes_once = element ? element.close_tag.is_a?(Herb::AST::ERBEndNode) : form_helper?(node)
+
+        writes_once && structural_body?(node.body)
+      end
+
+      # @param node [Herb::AST::ERBBlockNode]
+      # @return [Boolean] Whether it outputs one of Rails' form helpers with a do block
+      def form_helper?(node)
+        return false unless node.tag_opening.value.start_with?('<%=')
+
+        parsed = Prism.parse("#{node.content.value}\nend")
+        call = parsed.value.statements.body.first if parsed.success?
+
+        call.is_a?(Prism::CallNode) && call.receiver.nil? && FORM_HELPERS.include?(call.name) &&
+          call.block.is_a?(Prism::BlockNode)
+      end
+
+      # @param children [Array<Herb::AST::Node>, nil]
+      # @return [Boolean] Whether a control block or a live partial sits in them, at any depth
+      def structural_body?(children)
+        Array(children).any? do |child|
+          next true if STRUCTURAL_NODES.any? { |type| child.is_a?(type) }
+          next true if child.is_a?(Herb::AST::ERBContentNode) && live_partials&.site_for(child)
+
+          child.is_a?(Herb::AST::HTMLElementNode) && structural_body?(child.body)
+        end
+      end
+
+      # Herb compiles the block tag and its end as it would for any block
+      # helper, so whitespace is trimmed the same way; their tokens are then
+      # tagged so the tree builder calls the helper around the body.
+      #
+      # @param node [Herb::AST::ERBBlockNode]
+      # @return [void]
+      def visit_structured_helper(node)
+        start = tokens.length
+        structure = [:helper_open, next_scope_id, next_scope_id, next_scope_id, construct_label(node)]
+
+        # A stream inside would need its path through the helper's body
+        wrap_block do
+          enclosed(:tag_helper, construct_label(node), node) do
+            Herb::Engine::Compiler.instance_method(:visit_erb_block_node).bind_call(self, node)
+          end
+        end
+
+        opening = (start...tokens.length).find { |index| %i[expr_block expr_block_escaped].include?(tokens[index][0]) }
+        closing = (start...tokens.length).reverse_each.find { |index| tokens[index][0] == :expr_block_end }
+        tokens[opening] = [tokens[opening][0], tokens[opening][1], Structure.new([structure])]
+        tokens[closing] = [:expr_block_end, tokens[closing][1], Structure.new([[:helper_close]]), tokens[closing][3]]
+      end
+
       # @param call [Streams::Call]
       # @raise [CompileError] When the stream sits where it can't render once, as a tree
       # @return [void]
@@ -806,7 +929,7 @@ module LiveCable
                  when :begin
                    'begin/rescue renders to one HTML string. Rescue in a component method instead'
                  else
-                   'block helpers render to one HTML string. Use a plain element: `<form live-form="…">` ' \
+                   'a stream has to be outside any block helper. Use a plain element: `<form live-form="…">` ' \
                    'instead of `form_with`, or `<section class="…">` instead of `tag.section do`'
                  end
 
@@ -814,8 +937,9 @@ module LiveCable
         call.error!("stream :#{call.name} can't sit inside #{where} (#{construct.location}): #{reason}")
       end
 
-      # The element whose sole content is a stream is its container. Its
-      # live-stream attribute must name the stream, statically.
+      # The element whose sole content is a stream is its container. It gets a
+      # live-stream attribute naming the stream; one the template writes must
+      # name it, statically.
       #
       # @param node [Herb::AST::HTMLElementNode]
       # @raise [CompileError]
@@ -852,17 +976,16 @@ module LiveCable
                     "can't use a <#{tag}> as its container: #{reason}"
                   elsif (foreign = (element_stack + [tag]).find { |ancestor| FOREIGN_TAGS.include?(ancestor) })
                     "can't sit inside <#{foreign}>: its rows would be parsed as #{foreign.upcase} elements"
-                  elsif attribute.nil?
-                    "needs its container, <#{tag}>, to have live-stream=\"#{name}\""
-                  elsif (value = static_attribute_value(attribute)).nil?
+                  elsif attribute && (value = static_attribute_value(attribute)).nil?
                     "needs a static live-stream on its container, written live-stream=\"#{name}\""
-                  elsif value != name
+                  elsif attribute && value != name
                     "is in <#{tag} live-stream=\"#{value}\">: its live-stream must be \"#{name}\""
                   end
 
         raise CompileError, "#{at}: stream :#{name} #{problem}" if problem && name
 
         stream_containers[stream] = node
+        unnamed_containers[open_tag] = name if name && !attribute
       end
 
       # @param open_tag [Herb::AST::Node]
@@ -987,7 +1110,7 @@ module LiveCable
         tokens << [:block_end, "\n", marker]
       end
 
-      # @param kind [Symbol] :loop, :row, :helper or :begin
+      # @param kind [Symbol] :loop, :row, :helper, :tag_helper or :begin
       # @param label [String] How an error names the construct
       # @param node [Herb::AST::Node] The construct's tag
       # @param unkeyed [UnkeyedLoop, nil] A loop's, when it has no row keys
@@ -1216,7 +1339,12 @@ module LiveCable
         return if variables.empty?
 
         element = sole_child(body)
-        return live_call_key_code(element, variables) if element.is_a?(Herb::AST::ERBContentNode)
+        if element.is_a?(Herb::AST::ERBContentNode) || element.is_a?(Herb::AST::ERBBlockNode)
+          key = live_call_key_code(element, variables) if element.is_a?(Herb::AST::ERBContentNode)
+          return key if key
+
+          element = whole_call?(element) ? helper_element(element, KEYED_HELPERS) : nil
+        end
         return unless element.is_a?(Herb::AST::HTMLElementNode)
 
         attribute = key_attribute(element)
@@ -1232,7 +1360,7 @@ module LiveCable
       # @param element [Herb::AST::HTMLElementNode]
       # @return [Array<Herb::AST::HTMLAttributeNode>] None when its open tag is a conditional
       def open_tag_attributes(element)
-        return [] unless element.open_tag.is_a?(Herb::AST::HTMLOpenTagNode)
+        return [] unless [Herb::AST::HTMLOpenTagNode, Herb::AST::ERBOpenTagNode].include?(element.open_tag.class)
 
         element.open_tag.children.grep(Herb::AST::HTMLAttributeNode)
       end
@@ -1294,6 +1422,11 @@ module LiveCable
           when Herb::AST::ERBContentNode
             code = child.content.value.strip
             return nil unless child.tag_opening.value.start_with?('<%=') && pure_read?(code, variables)
+
+            "(#{code}\n).to_s"
+          when Herb::AST::RubyLiteralNode
+            code = child.content.strip
+            return nil unless pure_read?(code, variables)
 
             "(#{code}\n).to_s"
           else

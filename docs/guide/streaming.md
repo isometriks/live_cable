@@ -35,7 +35,7 @@ end
 
 ```erb
 <div>
-  <ul live-stream="messages">
+  <ul>
     <%= live_stream_for :messages do |message| %>
       <li><%= message['text'] %></li>
     <% end %>
@@ -93,15 +93,15 @@ When a broadcast is received:
 4. All components sharing the same reactive variables are re-rendered
 
 When several components on a page stream from the same channel, each gets the
-broadcast in a callback of its own, run by ActionCable as a separate job. On
-one connection they run one at a time, each followed by its render, but in no
-order you can rely on; usually it is the order the components subscribed. If
-what one does with a broadcast depends on another, such as a notification
-bell that shouldn't count what an open feed is already showing, don't depend
-on which runs first: have the feed set a
-[shared variable](/guide/reactive-variables#shared-variables) ahead of time,
-such as in its `after_connect`, for the bell's callback to read. One the feed
-sets in its own callback races the same way.
+broadcast in a callback of its own, run as a separate job. On one connection
+they run one at a time, each followed by its render, but in no order you can
+rely on; usually it is the order the components subscribed. If what one does
+with a broadcast depends on another, such as a notification bell that
+shouldn't count what an open feed is already showing, don't depend on which
+runs first: have the feed set a [shared
+variable](/guide/reactive-variables#shared-variables) ahead of time, such as
+in its `after_connect`, for the bell's callback to read. One the feed sets in
+its own callback races the same way.
 
 ## Stopping Streams
 
@@ -148,7 +148,7 @@ end
 has one; see [Switching Rooms](/guide/collection-streams#switching-rooms) for a
 room whose messages are saved.
 
-Once `stop_stream` or `stop_stream_from` returns, no callback for that stream runs. ActionCable runs each broadcast as a job of its own on its worker pool and can't take one back once it is queued, so a message for the old room can still be on its way while the room switches; LiveCable drops it rather than insert it into the new room's list. Stopping a stream and starting it again under the same name still delivers a broadcast that was already on its way.
+Once `stop_stream` or `stop_stream_from` returns, no callback for that stream runs. Each broadcast is queued as it arrives and can't be taken back, so a message for the old room can still be on its way while the room switches; LiveCable drops it rather than insert it into the new room's list. Stopping a stream and starting it again under the same name still delivers a broadcast that was already on its way.
 
 Calling `stream_from` with a name the component already streams from, such as from both `after_connect` and an action, replaces the callback and keeps the stream, so each broadcast runs the newer callback once. With a different `coder:` it stops the stream and starts a new one; a broadcast already on its way to the old one is dropped.
 
@@ -195,7 +195,7 @@ end
 ```erb
 <div>
   <div class="chat-room">
-    <div class="messages" live-stream="messages">
+    <div class="messages">
       <%= live_stream_for :messages do |message| %>
         <div class="message">
           <strong><%= message['user']['first_name'] %></strong>
@@ -456,7 +456,7 @@ Similarly, when broadcasting from anywhere in your app, make sure only authorize
 ✅ Use descriptive channel names that indicate the data type
 ✅ Use JSON coder for structured data
 ✅ Insert into a [collection stream](/guide/collection-streams) for lists that grow with each broadcast
-✅ Use `live-key` attributes for list items to preserve identity
+✅ Give the rows of an ordinary loop a [key](/guide/partial-rendering#row-keys); a collection stream's rows get theirs
 
 ### Don't
 

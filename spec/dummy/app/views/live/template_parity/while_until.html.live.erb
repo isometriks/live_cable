@@ -1,0 +1,14 @@
+<div>
+  <% i = 0; acc = [] %>
+  <% while i < n %><% acc << i %><% i += 1 %><% end %>
+  <b id="acc"><%= acc.join(',') %></b><b id="i"><%= i %></b>
+  <% j = n %>
+  <% until j <= 0 %><% j -= 1 %><% end %>
+  <b id="j"><%= j %></b>
+  <% q = (1..n).to_a %>
+  <% while (cur = q.shift) %><% top = cur %><% end %>
+  <b id="cur"><%= cur.inspect %>/<%= top %></b>
+  <% k = 0 %>
+  <% begin; k += 1; end while k < n %>
+  <b id="k"><%= k %></b>
+</div>

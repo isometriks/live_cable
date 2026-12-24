@@ -1,7 +1,7 @@
 <%# locals: (title:) -%>
 <section>
   <h3><%= title %></h3>
-  <ol live-stream="entries">
+  <ol>
     <%= live_stream_for :entries do |entry| %>
       <li><%= entry.body %></li>
     <% end %>

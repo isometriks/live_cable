@@ -6,7 +6,145 @@ The Ruby gem (`live_cable`) and the npm package (`@isometriks/live_cable`) are
 released together and share a single version number. Entries below note which
 side of the pair a change affects when it isn't both.
 
-## 0.8.0 - 2026-12-16
+## 0.9.0 - 2026-12-23
+
+### Upgrading from 0.8
+
+Reactive variables, `shared` variables and connection identifiers are now Ruby
+locals in a `.live.erb` template, as they are in a `.html.erb` one, instead of
+methods the template calls on the component. Templates that worked keep
+working, except where they relied on the old behaviour: (gem)
+
+- `<% name ||= 'default' %>` keeps a reactive `name` that isn't `nil`; it used
+  to make a new local and always render the default.
+- An assignment to a reactive's name that doesn't run, as in
+  `<% label = label.upcase if open %>`, leaves the reactive's value; the local
+  used to be `nil`.
+- An assignment to a reactive's name inside a block, such as
+  `<% rows.each do |row| %><% total += row %><% end %>`, changes the
+  template's `total` for the tags after it; it used to assign a local of the
+  block.
+- `defined?(count)` is `"local-variable"`, not `"method"`.
+- A template reads each of these values as it was when its render started,
+  so a tag that changes component state mid-render no longer changes what
+  later tags read.
+- Inside a live partial, a bare name that is the component's reactive
+  variable now reads the template's local, so it sees what a block in the
+  template assigned to it.
+
+A loop or condition inside a `tag.*`, `content_tag`, `form_with`, `form_for` or
+`form_tag` block is now a control block (see below). Two things follow: (gem)
+
+- Output such a block writes from a non-output tag, as `<% concat 'x' %>` does,
+  is dropped with a warning, as in any control block. Use `<%= %>`.
+- In development, a loop inside one that renders form fields without a row key
+  now logs the unkeyed loop warning.
+
+A component with a plain `.html.erb` template no longer renders again each
+time its `.live.erb` parent does, only when its own state or the defaults its
+parent passes change, as a `.live.erb` child does. One whose template reads
+something LiveCable doesn't track, such as a query or the time, used to pick
+that up from its parent's renders. (gem)
+
+A component class that lists no `actions` now inherits its parent class's, as
+it does reactive variables. Its clients can call them, so if a subclass left
+the list out to allow nothing, give it an empty one: a bare `actions`. A
+subclass can also make one of them private. One with a list of its own still
+allows only that list. (gem)
+
+A `live-form` now sends the name and value of the button that submitted it, as
+an ordinary form does, so an action whose form uses `f.submit` also gets
+`params[:commit]`. (npm)
+
+### Changed
+
+- **A change inside a `tag.ul`, `content_tag` or `form_with` block resent all
+  of it.** The block was one piece of HTML to the compiler, so a loop inside it
+  had no row keys and one changed row sent every row. A loop or condition in
+  such a block is now sent like one in a plain element, and only what changed
+  goes out. Rails still writes the helper's tags. `form_for` and `form_tag`
+  work the same way. (gem)
+- **`items = items.sort`, `count += 1` and `local_assigns` raised in a
+  `.live.erb` template that worked as `.html.erb`.** A bare reactive name was
+  a method call on the component, so assigning to it made a new `nil` local
+  that hid the method. The template's locals are now bound as Ruby locals at
+  the top of each part that names them, from the values `.html.erb` templates
+  get, and `local_assigns` holds them, so renaming a component template to
+  `.live.erb` keeps its meaning. A part that reads a reactive, directly or
+  through a local of the same name, still re-renders only when it changes.
+  (gem)
+- **A stream's container no longer needs `live-stream`.** The template had to
+  name the stream twice, on the element and in the `live_stream_for` call
+  inside it. The compiler now adds the attribute to the element from the call,
+  so `<ul>` is enough. Templates that write it compile as before. (gem)
+- **An update sent a `null` for every part that hadn't changed.** On a
+  template with many parts that was often most of the message. An update now
+  carries only the parts that changed, keyed by their position. The server
+  picks the form from the protocol version the page subscribes with, so a tab
+  left open across the upgrade keeps working without a reload.
+
+- **One busy page could slow down everyone else on the server.** Each message
+  and broadcast took a worker thread and then waited for the page's earlier
+  ones to finish, so a few slow actions on one page could hold every thread
+  in the pool. A page now uses one thread at a time, however much it has
+  waiting, and others get their turn in between. (gem)
+
+### Added
+
+- **`live-confirm="Delete this?"`** asks before a `live-action` or `live-form`
+  sends anything. Replace `LiveController.confirm` to use a dialog of your
+  own. (npm)
+- **A `live-form` says which button submitted it.** A submit button's name and
+  value are sent with the fields, so "Save" and "Save and add another" can
+  share a form. (npm)
+- **`live-focus`** on an element gives it focus when the reply to an action
+  adds it, as when Edit replaces a title with a field. (npm)
+- **`live-visible="load_more"`** calls an action when its element scrolls into
+  view, for lists that load more as they are scrolled. (npm)
+- **`after_reactive :search, only: :query`** runs a method after a
+  `live-reactive` field writes a variable. What it changes goes out in the
+  same render, and it never runs for the component's own writes. (gem)
+- **`submit_form(:save, title: 'Milk')`** in tests fills in and submits the
+  form the component rendered, and raises when a field, option or button
+  isn't there. (gem)
+
+### Fixed
+
+- **A form in a component was resent on every render, even when nothing in it
+  changed.** Rails scrambles a form's authenticity token differently each time
+  it renders, so to LiveCable the form always looked different: a list with a
+  `button_to` in each row resent every row when one changed. The forms a socket
+  renders now keep their token for as long as it is open. (gem)
+- **A component whose render `before_render` halted never showed a `shared:`
+  variable that changed meanwhile.** The halted render counted as having sent
+  the change, so nothing rendered it once the callback stopped halting. The
+  change now waits for a render that sends it. (gem)
+- **Passwords typed into a component showed up in the log at the `debug`
+  level, even with `config.filter_parameters` set.** A form's fields were
+  logged as one query string, and a `live-reactive` write as a separate name
+  and value, so no filter matched them. Both are now logged under the field's
+  own name. (gem)
+- **An error in a component left nothing in the log.** It went only to
+  `Rails.error`, so without an error tracker a failing action in production
+  couldn't be seen. It is now logged at the `error` level too, and both say
+  which component and action it came from. (gem)
+- **A component with a plain `.html.erb` template went back to what it first
+  showed when its `.live.erb` parent changed.** The parent sent the child as
+  part of its own HTML and never heard of the child's later updates. The child
+  is now sent apart from its parent, as a `.live.erb` child is. A component
+  that such a template stops rendering is also disconnected now, instead of
+  staying on the connection. (gem)
+- **Buttons in a component that inherits from another were refused with
+  "Unauthorized action".** Reactive variables were inherited but `actions`
+  weren't. A subclass that lists none now has its parent's. (gem)
+- **The gem raised at boot in an application without Propshaft or
+  Sprockets.** It set up its assets without checking for a pipeline, which an
+  application that bundles the npm package may not have. (gem)
+- **A file field in a `live-form` arrived as the text `[object File]`.** File
+  fields are now left out, and the browser console says so when a file was
+  chosen. (npm)
+
+## 0.8.0 - 2026-12-22
 
 ### Upgrading from 0.7
 

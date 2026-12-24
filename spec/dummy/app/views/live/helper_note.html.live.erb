@@ -1,0 +1,6 @@
+<div>
+  <%= tag.p do %><%= render 'live/helper_note/note', on: on %><% end %>
+  <%= form_with url: '/' do |f| %>
+    <%= render 'live/helper_note/field', on: on, f: f -%>
+  <% end %>
+</div>

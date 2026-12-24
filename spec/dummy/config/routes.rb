@@ -49,7 +49,7 @@ Dummy::Application.routes.draw do
   get '/chores', to: 'home#chores'
   get '/focus_test', to: 'home#focus_test'
   get '/page_context', to: 'home#page_context'
-  post '/page_context', to: 'home#page_context_submitted'
+  post '/page_context/submit', to: 'home#page_context_submitted'
   get '/framed_page_context', to: 'home#framed_page_context'
   # Like Devise's authenticate and authenticated, on a socket with no one
   # signed in and on one with no Warden at all
@@ -64,6 +64,9 @@ Dummy::Application.routes.draw do
   get '/card_board', to: 'home#card_board'
   get '/card_stack', to: 'home#card_stack'
   get '/row_mover', to: 'home#row_mover'
+  get '/helper_rows', to: 'home#helper_rows'
+  get '/note_pad', to: 'home#note_pad'
+  get '/long_list', to: 'home#long_list'
 
   get '/turbo/frame', to: 'turbo#frame'
   get '/turbo/stream', to: 'turbo#stream'

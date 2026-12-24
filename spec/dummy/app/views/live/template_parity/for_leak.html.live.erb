@@ -1,0 +1,10 @@
+<div>
+  <% for row in items %><i><%= row %></i><% end %>
+  <b id="leak"><%= row.inspect %></b>
+  <% for row in [] %><% end %>
+  <b id="leak2"><%= row.inspect %></b>
+  <% for k, v in { 'a' => n } %><% end %>
+  <b id="kv"><%= k %><%= v %></b>
+  <% for idx in 0...n %><% last_seen = idx %><% end %>
+  <b id="last"><%= idx %>/<%= last_seen %></b>
+</div>

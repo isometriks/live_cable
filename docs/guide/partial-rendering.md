@@ -75,7 +75,7 @@ On first render, all parts are sent. On subsequent renders when `count` changes,
 ```json
 {
   "h": "a1b2c3d4e5f6",
-  "p": [null, "1", null]
+  "p": { "1": "1" }
 }
 ```
 
@@ -152,13 +152,28 @@ changed are sent: see [Control Blocks](#control-blocks).
 
 ### Locals Follow Ruby's Scopes
 
-A local assigned at the top level of a `<% %>` tag is available to the tags
-after it, as in one Ruby method:
+Reactive variables, `shared` variables and connection identifiers are locals
+of the template, as in a `.html.erb` component template, already set when the
+template starts. A local assigned at the top level of a `<% %>` tag is
+available to the tags after it, as in one Ruby method:
 
 ```erb
 <% total = items.sum(&:price) %>
 <p><%= number_to_currency(total) %></p>
 ```
+
+So a tag can build on a reactive variable under its own name, and later tags
+see the new value:
+
+```erb
+<% items = items.sort_by(&:position) %>
+<% count += 1 %>
+<% title ||= 'Untitled' %>
+<ul><% items.each do |item| %><li><%= item.name %></li><% end %></ul>
+```
+
+A part that reads a reactive variable, directly or through a local of the
+same name, re-renders when it changes.
 
 - A tag, or an `if`/`case`/loop group, that assigns a top-level local a later
   tag reads runs whenever the component re-renders, and so does every tag
@@ -169,7 +184,9 @@ after it, as in one Ruby method:
   the earlier tag run.
 - A local assigned inside a block exists only inside it. Reading it after the
   block raises a `NameError`, unless the component or a view helper has a
-  method of that name.
+  method of that name. A reactive variable is a local of the whole template,
+  so `<% rows.each do |row| %><% total += row %><% end %>` adds to the
+  template's `total`, as in Ruby.
 - An assignment that doesn't run, such as one inside a false `if`, leaves the
   local with its earlier value.
 - Unlike in one Ruby method, a lambda or block made in one tag keeps that
@@ -181,13 +198,21 @@ after it, as in one Ruby method:
 
 A bare name in a `.live.erb` template is looked up in this order:
 
-1. a local assigned at the top level of an earlier tag;
-2. a public method of the component, reactive variables included;
+1. a local: one assigned at the top level of an earlier tag, otherwise a
+   reactive variable, `shared` variable or connection identifier;
+2. a public method of the component;
 3. a view helper.
 
 A local is read only by its bare name, as in plain Ruby. After
-`<% t = Time.current %>`, `t('.title')` still calls the helper, and with a
-local `count`, `count()` and `self.count` still call the component's `count`.
+`<% t = Time.current %>`, `t('.title')` still calls the helper, and
+`count()` and `self.count` still call the component's `count` reader, so they
+read the reactive variable even after a tag reassigned the local `count`.
+`defined?(count)` is `"local-variable"`.
+
+`local_assigns` holds the template's locals as the template started, with the
+`component`, as in a `.html.erb` component template: after
+`<% count += 1 %>`, `local_assigns[:count]` is still the reactive variable's
+value.
 
 A component method named like a Kernel or Object method (`open`, `test`,
 `select`, `rand`) wins over Kernel's in its template; call it on `Kernel`, as
@@ -197,8 +222,10 @@ A few names belong to the renderer that runs the template and never reach the
 component: `component`, which is the component itself, `render`, which renders
 through the view, and `render_changes`, `should_skip_part?`,
 `expand_component_method_dependencies`, `mark_locals_dirty`, `store_local`,
-`call_component`, `with_buffer`, `render_tree` and `bind_shadowed_names`.
-Call a component method with one of these names as `component.name`.
+`changed_locals`, `call_component`, `with_buffer`, `render_tree` and
+`bind_shadowed_names`. Call a component method with one of these names as
+`component.name`. A reactive variable with one of these names is a local, so
+it reads as usual.
 
 ## Code vs Expression Parts
 
@@ -288,7 +315,7 @@ An `if`, `unless`, `case`, `for`, `while` or `until` at the top level of a templ
 After the first render, a block's part is a diff against the structure the client already holds, so only what changed travels:
 
 ```json
-{ "h": "a1b2c3d4e5f6", "p": [null, { "o": [["u", "todo-2", { "1": "Free-range eggs" }]] }, null] }
+{ "h": "a1b2c3d4e5f6", "p": { "1": { "o": [["u", "todo-2", { "1": "Free-range eggs" }]] } } }
 ```
 
 Renaming one todo sends its new title and nothing else. Adding one sends the new row and where it goes; removing one sends its key. A branch that flips sends the new branch's values, plus its statics if the client hasn't seen them yet.
@@ -332,13 +359,17 @@ A collection stream's rows stay out of that morph. When a render changes somethi
 
 Rows are matched by key when the loop body renders a single element with an `id` or `live-key` attribute that contains Ruby, as in the example above. The key is read before the row renders, so its Ruby may only read the loop's own variables: `todo.id`, `todo[:id]`, `"todo-#{todo.id}"` or `dom_id(todo)` all work, while something like `cycle('a', 'b')` or `n += 1` leaves the loop unkeyed. Without a key, rows are matched by position, which is still correct but sends every row after an insertion or removal. If two rows render the same key, that render matches by position.
 
+Use a stable value from your data, such as a database id, not an array index, which changes when a row is added or removed. A key must be unique in the component: when two loops show the same records, give each its own prefix, such as `dom_id(todo, :done)`. Give a row one of the two attributes, not both.
+
+A [collection stream](/guide/collection-streams#row-ids)'s rows need no key from you: LiveCable gives each one its `id`.
+
 In development, LiveCable logs a warning, once per loop, for a loop without a key whose rows render form fields (`<input>`, `<select>`, `<textarea>` or a form helper such as `f.text_field`), or that renders more than 50 rows in one render. Matched by position, text the user typed in one row can end up in another after a row above it is added or removed, and a long list is resent from the change down. The warning names the template's file and line and the fix:
 
 ```text
 [LiveCable] app/views/live/todo_list.html.live.erb:4: this loop's rows render form fields but have no key, so the client matches them by position: after a row is added or removed, what the user typed in one row can end up in another. Render each row as one element keyed by the loop's variables: id="<%= dom_id(todo) %>" or live-key="<%= todo.id %>" (config.warn_unkeyed_loops = false turns this off)
 ```
 
-A loop over a constant or a literal, such as `SIZES`, `%w[small large]`, `(1..12)` or `3.times`, a loop whose rows are `live(...)` calls, and a [collection stream](/guide/collection-streams) don't warn, since their rows never shift or are always keyed. Nor does a loop inside a block helper such as `form_with`, which [stays HTML](#what-stays-html), so the compiler doesn't see its rows; an `id` on each row still lets the morph match them. Turn the warning on or off with [`warn_unkeyed_loops`](/api/configuration#warn-unkeyed-loops).
+A loop over a constant or a literal, such as `SIZES`, `%w[small large]`, `(1..12)` or `3.times`, a loop whose rows are `live(...)` calls, and a [collection stream](/guide/collection-streams) don't warn, since their rows never shift or are always keyed. Nor does a loop inside a block helper that [stays HTML](#what-stays-html), such as `fields_for`, because the compiler doesn't see its rows; an `id` on each row still lets the morph match them. Turn the warning on or off with [`warn_unkeyed_loops`](/api/configuration#warn-unkeyed-loops).
 
 A body that is only a `live(...)` call is keyed by the child it renders: each row's key is the child's live id, the component name and `id:` joined by a `/`, so the client finds, moves and patches the row by the child component whose root it is, whatever `id` that root carries. The same rule applies: the name and `id:` may only read the loop's own variables. A record passed as `id:` keys the row by its `dom_id`, as `live` does.
 
@@ -370,10 +401,10 @@ Adding a todo sends one row op and the new card's render, and the client inserts
 <% end %>
 ```
 
-Or loop over the records in the template, inside a plain `<form live-form>`, so the loop is a [keyed loop](#row-keys) the compiler sees. `index:` puts the record's id in each field's name and id instead of its position, and nested attributes accept any index:
+Or loop over the records in the template, so the loop is a [keyed loop](#row-keys) the compiler sees. `index:` puts the record's id in each field's name and id instead of its position, and nested attributes accept any index:
 
 ```erb
-<form live-form="save">
+<%= form_with model: order, html: { 'live-form': 'save' } do |f| %>
   <% order.lines.each do |line| %>
     <div id="<%= dom_id(line) %>">
       <%= fields_for 'order[lines_attributes]', line, index: line.id do |line_form| %>
@@ -382,23 +413,39 @@ Or loop over the records in the template, inside a plain `<form live-form>`, so 
       <% end %>
     </div>
   <% end %>
-</form>
+<% end %>
 ```
 
 `collection_check_boxes` and `collection_radio_buttons` give each field an id that carries its value (`order_tag_ids_3`), so those fields are told apart without a wrapper.
 
-Without a key, the rows are matched by position: after a row is removed, what the user typed in it can end up in the row that takes its place. Every render of the component then morphs the list, so its checkboxes, radios and selects take the server's markup (see [`live-form`](/guide/actions-events#the-live-form-attribute)), and inside `form_with`, which [stays HTML](#what-stays-html), any change to the form resends all of it.
+Without a key, the rows are matched by position: after a row is removed, what the user typed in it can end up in the row that takes its place. Every render of the component then morphs the list, so its checkboxes, radios and selects take the server's markup (see [`live-form`](/guide/actions-events#the-live-form-attribute)), and since `fields_for` [stays HTML](#what-stays-html), a change to one row resends them all.
+
+### Tag and Form Helpers
+
+A loop or condition inside `tag.ul do`, `content_tag :ul do`, `form_with do`, `form_for do` or `form_tag do` is a control block like any other, so its rows are keyed and only what changed is sent:
+
+```erb
+<%= tag.ul class: list_class do %>
+  <% todos.each do |todo| %>
+    <li id="<%= dom_id(todo) %>"><%= todo.title %></li>
+  <% end %>
+<% end %>
+```
+
+Rails still runs the helper and writes its tags, attributes and hidden fields. LiveCable sends the opening tag, the body and the closing tag separately, so a change to `list_class` resends only the opening tag. A row written by a helper is keyed by the `id:` it passes: `<%= tag.li id: dom_id(todo) do %>` or `<%= link_to todo.title, todo, id: dom_id(todo) %>`.
+
+A helper with no loop, condition or [live partial](#live-partials) inside it is one HTML value, as before.
 
 ### What Stays HTML
 
 Some blocks are rendered to HTML instead, as they always were:
 
-- **Block helpers** such as `<%= form_with do %>`, `<% content_for :x do %>` or `<% cache do %>`, because the helper decides what happens to what its body writes. Inside a control block, such a helper becomes a single HTML value of that block.
+- **Other block helpers**, such as `<%= f.fields_for do %>`, `<%= link_to do %>`, `<% content_for :x do %>`, `<% cache do %>` or one of your own, because the helper decides what happens to what its body writes. Inside a control block, such a helper becomes a single HTML value of that block.
 - **A block that leaves its body early** with `next`, `break`, `return`, `redo`, `retry` or `throw`, because the values would no longer line up with the statics. The whole top-level block is sent as HTML.
 - **`begin` / `rescue`**, as a single HTML value.
 - **A block that comes before any other output**, because it may hold the component's root element, which LiveCable adds its attributes to.
 
-A non-output tag inside a control block that writes to the buffer itself (`<% concat 'x' %>`) has its output dropped, and LiveCable logs a warning. Use an output tag instead.
+A non-output tag inside a control block, or inside a tag or form helper that holds one, that writes to the buffer itself (`<% concat 'x' %>`) has its output dropped, and LiveCable logs a warning. Use an output tag instead.
 
 ## Partials
 
@@ -436,7 +483,8 @@ element: use `collection:`, or put the `id` on an element around the
 `render`, to key them. Split a large partial into several for finer updates.
 
 In a live partial, a bare name is one of the partial's locals, then a local
-the partial assigned earlier, then a component method, then a view helper.
+the partial assigned earlier, then a reactive variable or component method,
+then a view helper.
 The template's own locals are never visible: reading one is an error when the
 template compiles. Pass the value as a local instead. `self.name` and
 `name()` always reach the component.
@@ -668,8 +716,8 @@ Collection caching (`render partial:, collection:, cached: true`) has no such ch
 ### Converting Existing Templates
 
 1. Rename `.html.erb` to `.html.live.erb`
-2. Test thoroughly - most templates work without changes, but see
-   [Reactive variables are methods](#potential-gotchas) below
+2. Test thoroughly - reactive variables, `component` and `local_assigns` are
+   locals as before, so most templates work without changes
 3. Watch the Rails log for this warning, logged once per template:
 
 ```
@@ -712,27 +760,11 @@ same render, so operator assignments build on them:
 <% count += 1 %>   <%# 1: count comes from the tag above %>
 ```
 
-A name no earlier tag assigned starts as a fresh `nil` local, as in Ruby:
-`<% items ||= [] %>` makes a local `items` equal to `[]`, and it hides a
-reactive variable of the same name for the rest of the template.
-
-**Reactive variables are methods, not locals:**
-
-A plain `.html.erb` component template gets its reactive variables as locals.
-A `.live.erb` template calls them as methods of the component, and Ruby treats
-a name as a new local from the first tag that assigns it. So these change
-meaning when you rename the template:
-
-```erb
-<% items = items.sort %>       <%# raises: the items on the right is the new nil local %>
-<% count += 10 %>              <%# raises for the same reason %>
-<% title ||= 'Untitled' %>     <%# always 'Untitled', whatever the reactive holds %>
-<%= local_assigns[:count] %>   <%# raises: there is no local_assigns %>
-```
-
-Give the local a new name (`<% sorted = items.sort %>`) and read reactive
-variables by name rather than through `local_assigns`. `defined?(count)` says
-`"method"` rather than `"local-variable"`.
+A reactive variable is already a local, so `<% items ||= [] %>` keeps its
+value unless it is `nil`. Any other name no earlier tag assigned starts as a
+fresh `nil` local, as in Ruby: `<% label ||= 'none' %>` makes a local `label`
+equal to `'none'`, and it hides a component method of the same name for the
+rest of the template.
 
 **Instance variables, `def` and `yield` in a template:**
 
@@ -829,6 +861,8 @@ Dependency tracking assumes templates are pure. Side effects can cause unexpecte
 ### Inspecting Parts
 
 You can see what parts are sent by watching the ActionCable messages in the browser's network tab (filter by WS or the cable URL). Each message contains a `_refresh` payload with an `h` (template hash) and `p` (parts) field, plus `s` (statics) the first time a control block's structure is used.
+
+A first render sends every part as a list. An update sends only the parts that changed, keyed by their position in the template, so `"p": { "3": "<b>12</b>" }` means only the fourth part changed. A page whose JavaScript is older than 0.9 gets the whole list instead, with `null` for each unchanged part.
 
 ### Template Hashes
 

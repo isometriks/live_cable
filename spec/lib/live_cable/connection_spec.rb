@@ -296,7 +296,7 @@ RSpec.describe LiveCable::Connection do
     it 'reports the error to Rails.error' do
       error_reporter = double('error_reporter')
       allow(Rails).to receive(:error).and_return(error_reporter)
-      expect(error_reporter).to receive(:report).with(an_instance_of(RuntimeError))
+      expect(error_reporter).to receive(:report).with(an_instance_of(RuntimeError), context: a_kind_of(Hash))
 
       connection.handle_error(component, RuntimeError.new('test'))
     end

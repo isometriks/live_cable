@@ -49,6 +49,9 @@ module LiveCable
         'component'
       end
 
+      # @param view_context [ActionView::Base]
+      # @return [LiveCable::Rendering::RenderResult, String] a connection's
+      #   render, a placeholder for one inside its parent's, or HTML without one
       def render_in(view_context)
         template_changed = false
         shipped = nil
@@ -57,7 +60,8 @@ module LiveCable
         view, render_context = view_context.with_render_context(self) do |context|
           # Taken here, after a new inline child's defaults are applied
           shipped = live_connection&.pending_changes(self)
-          result = view_context.render(template: to_partial_path, locals: locals(view_context))
+          local_assigns = locals(view_context)
+          result = view_context.render(template: to_partial_path, locals: local_assigns)
 
           unless result.is_a?(LiveCable::Rendering::Partial)
             if self.class.collection_streams.any?
@@ -71,6 +75,7 @@ module LiveCable
               'the full template diff is sent on every change, which is less performant.'
             )
             live_connection.consume(self, shipped) if shipped
+            @previous_template_path = to_partial_path
 
             next result
           end
@@ -99,7 +104,7 @@ module LiveCable
           tree_tracker.reset(current_template_path) if changes == :all
           self.previous_live_template = result
 
-          renderer = result.for_component(self, view_context, render_context: context)
+          renderer = result.for_component(self, view_context, local_assigns:, render_context: context)
           # After a halt the client still holds its streams' rows
           parts = renderer.render_changes(changes, refill_streams: changes == :all || template_changed)
 
@@ -122,14 +127,12 @@ module LiveCable
           render_context.inherit_skipped(previous_render_context) if previous_render_context
           @previous_render_context = render_context
 
-          # Without a Partial the client stores nothing for the child to keep
-          return plain_html ? insert_root_attributes(plain_html, view_context) : child_placeholder(view_context)
+          return child_placeholder(view_context)
         end
 
-        unless (partial = view.is_a?(Array))
-          view = [view]
-          @plain_html = view[0] if live_connection
-        end
+        # Another kind of template renders as one part, all of it sent each time
+        partial = view.is_a?(Array)
+        view = [view] unless partial
 
         # If we are rendering the initial page, we only need to add the attributes to most parent element
         # as it will re-render again anyway when the socket is available. On this render when the live connection
@@ -141,24 +144,13 @@ module LiveCable
         end
 
         if previous_render_context
-          render_context.inherit_skipped(previous_render_context) unless template_changed
+          render_context.inherit_skipped(previous_render_context) if partial && !template_changed
           owned = render_context.owned_children.to_set(&:object_id)
           dropped = previous_render_context.owned_children.reject { |child| owned.include?(child.object_id) }
           live_connection.drop(dropped)
         end
 
-        # We didn't get a LiveCable Partial, so just return it with one part
-        unless partial
-          if live_connection && render_context.root?
-            return LiveCable::Rendering::RenderResult.new(live_id, view, to_partial_path)
-          else
-            return view[0]
-          end
-        end
-
         if live_connection
-          @plain_html = nil
-
           # A frame with no subscription to carry it is dropped, so the client never gets these parts
           if render_context.delivering?
             static_sent[previous_template_path] = true
@@ -220,9 +212,6 @@ module LiveCable
 
       # @return [LiveCable::RenderContext, nil]
       attr_reader :previous_render_context
-
-      # @return [String, nil] the last connected render of a template without a Partial
-      attr_reader :plain_html
 
       # @return [Boolean] whether a render callback halted a render since the
       #   last one sent, whose changes the next render must still send

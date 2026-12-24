@@ -39,6 +39,18 @@ module LiveCable
       kind == :reactive
     end
 
+    # @api private
+    # @return [String] what it calls on the component
+    def label
+      reactive? ? "#{printable_name}=" : printable_name
+    end
+
+    # @api private
+    # @return [String] the name as the client gave it, safe on one line of a log
+    def printable_name
+      name.to_s.gsub(/[^[:print:]]/, '?')
+    end
+
     # @return [ActionController::Parameters, nil] The action's params; nil for
     #   a reactive write
     def params

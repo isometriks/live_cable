@@ -1,0 +1,7 @@
+<div>
+  <b id="x" class="<%= cls = flag ? 'on' : 'off' %>"><%= cls %>-<%= n %></b>
+  <% flag and (w = n) %>
+  <b id="w"><%= w.inspect %></b>
+  <% v = flag ? n : (n * 10) %>
+  <b id="v" data-v="<%= v %>"><%= v %></b>
+</div>

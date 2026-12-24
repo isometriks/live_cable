@@ -1,8 +1,18 @@
 import { Controller } from "@hotwired/stimulus"
 import SubscriptionManager from "@isometriks/live_cable/subscriptions"
 import LoadingState from "@isometriks/live_cable/loading"
+import VisibleElements from "@isometriks/live_cable/visible"
 
 export default class extends Controller {
+  /**
+   * Asks the question in a live-confirm attribute. Replace it to use a dialog
+   * of your own; it may return a promise.
+   * @type {(message: string, element: Element) => boolean|Promise<boolean>}
+   */
+  static confirm = (message) => window.confirm(message)
+
+  static targets = ['visible']
+
   static values = {
     // Opaque signed blob produced by the server; forwarded verbatim to the
     // channel on subscribe, where it is verified and decoded.
@@ -18,6 +28,10 @@ export default class extends Controller {
   #loading
   #wasLoading = false
   #moved = false
+  #visible = new VisibleElements(this.element, { ready: () => this.#subscription?.confirmed ?? false })
+  #questions = new WeakSet()
+  // One entry per message in flight, in the order their replies come
+  #movesFocus = []
 
   #callActionCallback = (event) => {
     event.stopPropagation()
@@ -47,6 +61,7 @@ export default class extends Controller {
     // disconnect need this controller's watchdog
     for (let i = moved ? 0 : this.#subscription.pendingCount; i > 0; i--) {
       this.#loading.start()
+      this.#movesFocus.push(true)
     }
 
     // Reconnected after a morph moved the element: the reset in disconnect
@@ -57,16 +72,69 @@ export default class extends Controller {
     }
   }
 
+  visibleTargetConnected(element) {
+    this.#visible.observe(element)
+  }
+
+  visibleTargetDisconnected(element) {
+    this.#visible.unobserve(element)
+  }
+
   actionsValueChanged() {
     this.actionsValue.forEach((action) => {
-      this[`action_$${action}`] = ({ params, currentTarget }) => {
-        this.sendCall(action, this.#convertKeysToSnakeCase(params), currentTarget)
+      this[`action_$${action}`] = ({ type, params, currentTarget }) => {
+        this.#confirmed([currentTarget], () => {
+          this.sendCall(action, this.#convertKeysToSnakeCase(params), currentTarget, {
+            movesFocus: type !== 'live:visible',
+          })
+        })
       }
 
-      this[`form_$${action}`] = (event) => {
-        this.#form(action, event)
+      this[`form_$${action}`] = ({ params: { debounce, ...values }, currentTarget, submitter }) => {
+        // Read before the question: a render may change the fields before the answer
+        const params = this.#formParams(currentTarget, values, submitter)
+
+        this.#confirmed([submitter, currentTarget], (asked) => {
+          const latestParams = () => asked ? params : this.#formParams(currentTarget, values, submitter)
+          this.#form(action, currentTarget, params, debounce, latestParams)
+        })
       }
     })
+  }
+
+  // The first element with live-confirm asks; without a question, proceed runs
+  // at once. It is told whether a question was asked.
+  #confirmed(elements, proceed) {
+    const element = elements.find((candidate) => candidate?.hasAttribute('live-confirm'))
+    const question = element?.getAttribute('live-confirm')
+
+    if (!question) {
+      proceed(false)
+      return
+    }
+
+    // A second click while its question is still open
+    if (this.#questions.has(element)) {
+      return
+    }
+
+    const answer = this.constructor.confirm(question, element)
+
+    if (typeof answer?.then === 'function') {
+      this.#questions.add(element)
+      answer.then((confirmed) => {
+        this.#questions.delete(element)
+
+        if (confirmed && this.element.isConnected) {
+          proceed(true)
+        }
+      }, (error) => {
+        this.#questions.delete(element)
+        throw error
+      })
+    } else if (answer) {
+      proceed(true)
+    }
   }
 
   disconnect() {
@@ -82,10 +150,12 @@ export default class extends Controller {
     // A new controller brings its own loading state; don't leave this one's
     // watchdog to fire on an element that has gone
     this.#wasLoading = this.#loading?.active ?? false
+    this.#movesFocus = []
     this.#loading?.reset()
   }
 
-  sendCall(action, params = {}, trigger = null) {
+  sendCall(action, params = {}, trigger = null, { movesFocus = true } = {}) {
+    this.#movesFocus.push(movesFocus)
     this.#loading.start(trigger)
     this.#subscription.send(
       this.#flushDebounced(this.#callMessage(params, action))
@@ -97,7 +167,32 @@ export default class extends Controller {
   // state once all in-flight messages have been answered, and returns true
   // when it did.
   finishLoading() {
-    return this.#loading?.finish() ?? false
+    const finished = this.#loading?.finish() ?? false
+    this.#movesFocus.shift()
+
+    if (finished) {
+      // After the reply this is called for has changed the page
+      queueMicrotask(() => this.#visible.recheck())
+    }
+
+    return finished
+  }
+
+  // Called by the subscription after a render that answers no message, and
+  // once it is confirmed
+  rendered() {
+    this.#visible.recheck()
+  }
+
+  // Called by the subscription when messages were lost with their socket
+  messagesLost() {
+    this.#visible.forget()
+  }
+
+  // Whether the next reply may focus a live-focus element: not when it answers
+  // scrolling (live-visible) or typing (live-reactive)
+  get movesFocus() {
+    return this.#movesFocus[0] ?? false
   }
 
   // Whether any message is still awaiting a server response
@@ -112,6 +207,7 @@ export default class extends Controller {
 
   // Called by the subscription when the component is being torn down.
   resetLoading() {
+    this.#movesFocus = []
     this.#loading?.reset()
   }
 
@@ -123,6 +219,8 @@ export default class extends Controller {
   #stalled() {
     const discarded = this.#subscription?.discardPending() ?? 0
 
+    this.#movesFocus = []
+    this.#visible.forget()
     this.#subscription?.catchUp()
     this.statusValue = 'stalled'
     this.element.dispatchEvent(new CustomEvent('live:stalled', {
@@ -167,6 +265,7 @@ export default class extends Controller {
   #sendReactive(target) {
     // Never disable reactive inputs while in flight - it would drop focus
     this.#loading.start(target, { disable: false })
+    this.#movesFocus.push(false)
     this.#subscription.send(
       this.#flushDebounced(this.#reactiveMessage(target), target)
     )
@@ -192,28 +291,26 @@ export default class extends Controller {
     return target.value
   }
 
-  #form(action, { currentTarget, params }) {
-    const { debounce, ...values } = params
-
+  #form(action, formEl, params, debounce, latestParams) {
     if (debounce) {
-      this.#setDebounce(currentTarget, debounce, () => {
-        this.#sendForm(action, currentTarget, values)
-      }, this.#callMessage(this.#formParams(currentTarget, values), action))
+      this.#setDebounce(formEl, debounce, () => {
+        this.#sendForm(action, formEl, latestParams())
+      }, this.#callMessage(params, action))
     } else {
-      this.sendForm(action, currentTarget, values)
+      this.#clearDebounce(formEl)
+      this.#sendForm(action, formEl, params)
     }
   }
 
-  sendForm(action, formEl, values = {}) {
+  sendForm(action, formEl, values = {}, submitter = null) {
     this.#clearDebounce(formEl)
-    this.#sendForm(action, formEl, values)
+    this.#sendForm(action, formEl, this.#formParams(formEl, values, submitter))
   }
 
-  #sendForm(action, formEl, values) {
-    // Serialize before starting the loading state - disabled controls
-    // (live-disable-with) are excluded from FormData
-    const params = this.#formParams(formEl, values)
-
+  // params come serialized: the loading state disables controls
+  // (live-disable-with), which FormData leaves out
+  #sendForm(action, formEl, params) {
+    this.#movesFocus.push(true)
     this.#loading.start(formEl)
 
     this.#subscription.send(
@@ -221,8 +318,22 @@ export default class extends Controller {
     )
   }
 
-  #formParams(formEl, values) {
-    const params = new URLSearchParams(new FormData(formEl))
+  #formParams(formEl, values, submitter) {
+    const params = new URLSearchParams()
+    // A debounced send may find the button gone from the form, or no longer a
+    // submit button, which FormData refuses
+    const button = submitter?.form === formEl && ['submit', 'image'].includes(submitter.type) ? submitter : null
+
+    for (const [name, value] of new FormData(formEl, button)) {
+      if (!(value instanceof File)) {
+        params.append(name, value)
+      } else if (value.name !== '') {
+        console.error(
+          `[LiveCable] The file in "${name}" wasn't sent: a live-form can't upload files. ` +
+          'Send it with an ordinary form, or upload it first and send its signed id.'
+        )
+      }
+    }
 
     Object.entries(this.#convertKeysToSnakeCase(values)).forEach(([key, value]) => params.append(key, value))
 

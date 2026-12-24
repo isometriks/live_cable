@@ -13,6 +13,7 @@ class DOM {
     'live-actions',
     'live-form',
     'live-action',
+    'live-visible',
     'live-reactive'
   ]
 
@@ -76,6 +77,11 @@ class DOM {
       this.#addActions(element, 'action', 'live-action')
     }
 
+    if (element.hasAttribute('live-visible')) {
+      this.#convertValues(element)
+      this.#convertVisible(element)
+    }
+
     if (element.hasAttribute('live-reactive')) {
       this.#convertDebounce(element)
       this.#convertReactive(element)
@@ -123,6 +129,16 @@ class DOM {
       const value = element.getAttribute('live-debounce')
       element.removeAttribute('live-debounce')
       element.setAttribute('data-live-debounce-param', value)
+    }
+  }
+
+  #convertVisible(element) {
+    const action = element.getAttribute('live-visible')
+    element.removeAttribute('live-visible')
+
+    if (action) {
+      this.#appendToAttribute(element, 'data-live-target', 'visible')
+      this.#appendToAttribute(element, 'data-action', `live:visible->live#action_$${action}`)
     }
   }
 

@@ -1,0 +1,11 @@
+<div>
+  <% prev = nil %>
+  <% items.each do |i| %><i><%= prev.inspect %>&gt;<%= i %></i><% prev = i %><% end %>
+  <b id="prev"><%= prev.inspect %></b>
+  <% seen = 'none' %>
+  <% items.each do |i| %><% seen = "#{i}#{n}" %><% end %>
+  <b id="seen"><%= seen %></b>
+  <% count_a = 0 %>
+  <% items.each { |i| count_a += 1 if i.start_with?('i') } %>
+  <b id="count_a"><%= count_a %></b>
+</div>

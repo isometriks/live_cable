@@ -5,6 +5,9 @@ module LiveCable
     module Broadcasting
       extend ActiveSupport::Concern
 
+      NO_FAILURES = Set.new.freeze
+      private_constant :NO_FAILURES
+
       # @return [Array<LiveCable::Component>] Components that were broadcast to
       #   (rendered or errored), including children rendered by their parents
       def broadcast_changeset
@@ -31,10 +34,7 @@ module LiveCable
             shared = shared_changeset
             component.rendered_children.clear
             component.broadcast_subscribe unless component.broadcast_render(subscribed: true)
-
-            sent = Set.new.compare_by_identity
-            add_tree(component, :rendered_children, sent)
-            settle_shared(shared, sent)
+            settle_shared(shared, NO_FAILURES)
           end
 
           components.each_value(&:discard_absent_stream_ops)
@@ -45,6 +45,7 @@ module LiveCable
 
       def broadcast_changeset_unsynchronized
         rendered = Set.new.compare_by_identity
+        failed = Set.new.compare_by_identity
         self.shipped_shared = nil
         self.written_after_render = nil
         shared = shared_changeset
@@ -72,7 +73,8 @@ module LiveCable
             begin
               component.broadcast_render
             rescue StandardError, ScriptError => error
-              add_tree(component, :owned_children, rendered)
+              add_tree(component, :owned_children, failed)
+              rendered.merge(failed)
               handle_error(component, error)
             end
 
@@ -80,7 +82,7 @@ module LiveCable
           end
         end
 
-        settle_shared(shared, rendered)
+        settle_shared(shared, failed)
 
         # Ops for a stream the client doesn't hold have nowhere to go, unless
         # a render revealed it this cycle and took them

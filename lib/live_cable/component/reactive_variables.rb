@@ -14,6 +14,8 @@ module LiveCable
         class_attribute :reactive_variables, default: []
         class_attribute :shared_reactive_variables, default: []
         class_attribute :writable_reactive_variables, default: []
+        class_attribute :allowed_actions, default: [].freeze, instance_accessor: false, instance_predicate: false
+        class_attribute :actions_listed_by, instance_accessor: false, instance_predicate: false
       end
 
       class_methods do
@@ -59,13 +61,25 @@ module LiveCable
           @own_shared_declarations ||= {}
         end
 
+        # Lists the methods a client may call. A subclass that lists its own
+        # allows only those.
+        #
+        # @param names [Array<Symbol>]
+        # @return [Array<Symbol>]
         def actions(*names)
-          @allowed_actions = names.map!(&:to_sym).freeze
+          self.actions_listed_by = self
+          self.allowed_actions = names.map(&:to_sym).freeze
         end
 
-        # @return [Array<Symbol>]
-        def allowed_actions
-          @allowed_actions || []
+        # @api private
+        # @param name [Symbol]
+        # @return [Boolean] whether a client may call it: a public one stops
+        #   being an action once a subclass of the class that lists it makes it private
+        def exposes_action?(name)
+          return false unless allowed_actions.include?(name)
+          return true if method_defined?(name) || !private_method_defined?(name)
+
+          ancestors.none? { |ancestor| ancestor <= actions_listed_by && ancestor.method_defined?(name) }
         end
 
         private

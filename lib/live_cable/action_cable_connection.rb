@@ -15,8 +15,7 @@ module LiveCable
 
     def initialize(...)
       super
-      @live_commands = Thread::Queue.new
-      @live_commands_lock = Mutex.new
+      @live_work = SocketQueue.new { post_live_work }
     end
 
     # @return [LiveCable::Connection]
@@ -25,21 +24,53 @@ module LiveCable
       @live_connection || LOCK.synchronize { @live_connection ||= LiveCable::Connection.new(request) }
     end
 
-    # Called in the order the client sent, on the thread reading the socket;
-    # the pool jobs start in any order, so each runs the oldest frame queued.
+    # Runs work for the socket's components after what is already waiting
+    #
+    # @api private
+    # @yield the work
+    # @return [void]
+    def enqueue_live_work(&)
+      live_work.push(&)
+    end
+
+    # Called in the order the client sent, on the thread reading the socket
+    #
+    # @param websocket_message [String]
+    # @return [void]
     def receive(websocket_message)
       return super unless live_channel_command?(websocket_message)
 
-      @live_commands << websocket_message
-      send_async :dispatch_live_command
+      enqueue_live_work do
+        # ActionCable would log the whole message, form fields included
+        next logger.error('Ignoring message processed after the WebSocket was closed') unless websocket.alive?
+
+        dispatch_websocket_message(websocket_message)
+      end
     end
 
     private
 
-    def dispatch_live_command
-      @live_commands_lock.synchronize { dispatch_websocket_message(@live_commands.pop) }
+    # @return [LiveCable::SocketQueue]
+    attr_reader :live_work
+
+    # The queue goes on outside the worker's callbacks, which can raise before
+    # they reach the work
+    #
+    # @return [void]
+    def post_live_work
+      worker_pool.executor.post do
+        live_work.run_next { |work| worker_pool.invoke(self, :run_live_work, work, connection: self) }
+      end
     end
 
+    # @param work [Proc]
+    # @return [void]
+    def run_live_work(work)
+      work.call
+    end
+
+    # @param websocket_message [String]
+    # @return [Boolean]
     def live_channel_command?(websocket_message)
       return false unless websocket_message.include?('LiveChannel')
 

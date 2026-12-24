@@ -7,6 +7,7 @@ vi.mock('@isometriks/live_cable/subscriptions', () => ({
   default: {
     subscribe: () => ({
       pendingCount: 0,
+      confirmed: true,
       send: (message) => sent.push(message),
       discardPending: () => 0,
     }),
@@ -218,12 +219,74 @@ describe('live controller', () => {
       return sent.at(-1).messages.at(-1)
     }
 
+    function addFileField(formEl) {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.name = 'photo'
+      formEl.append(input)
+      return input
+    }
+
     it('sends its live-value params with its fields', async () => {
       await mount(form(), '["save"]')
 
       document.querySelector('form').requestSubmit()
 
       expect(lastCall()).toEqual({ _action: 'save', params: 'title=x&item_id=5' })
+    })
+
+    it('sends the name and value of the button that submitted it', async () => {
+      await mount(form(), '["save"]')
+      const formEl = document.querySelector('form')
+      formEl.insertAdjacentHTML('beforeend', `
+        <button name="then" value="close">Save</button>
+        <button name="then" value="another">Save and add another</button>
+      `)
+
+      formEl.lastElementChild.click()
+      expect(lastCall().params).toBe('title=x&then=another&item_id=5')
+
+      formEl.requestSubmit()
+      expect(lastCall().params).toBe('title=x&item_id=5')
+    })
+
+    it('sends a debounced form whose button has gone', async () => {
+      await mount(form('data-live-debounce-param="100"'), '["save"]')
+      const formEl = document.querySelector('form')
+      formEl.insertAdjacentHTML('beforeend', '<button name="then" value="close">Save</button>')
+      vi.useFakeTimers()
+
+      formEl.lastElementChild.click()
+      formEl.lastElementChild.remove()
+      vi.advanceTimersByTime(100)
+
+      expect(lastCall().params).toBe('title=x&item_id=5')
+    })
+
+    it('leaves a chosen file out and says so', async () => {
+      await mount(form(), '["save"]')
+      const formEl = document.querySelector('form')
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      addFileField(formEl).files = [new File(['x'], 'cat.png')]
+
+      formEl.requestSubmit()
+
+      expect(lastCall().params).toBe('title=x&item_id=5')
+      expect(errors).toHaveBeenCalledWith(expect.stringContaining('The file in "photo" wasn\'t sent'))
+      errors.mockRestore()
+    })
+
+    it('leaves an empty file field out quietly', async () => {
+      await mount(form(), '["save"]')
+      const formEl = document.querySelector('form')
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      addFileField(formEl)
+
+      formEl.requestSubmit()
+
+      expect(lastCall().params).toBe('title=x&item_id=5')
+      expect(errors).not.toHaveBeenCalled()
+      errors.mockRestore()
     })
 
     it('sends its live-value params with its fields after a debounce, or when another message flushes it', async () => {
@@ -259,6 +322,149 @@ describe('live controller', () => {
       error.mockRestore()
 
       expect(sent.at(-1)?.messages).toEqual([{ _action: 'double', params: '' }])
+    })
+  })
+
+  describe('live-confirm', () => {
+    const button = '<button data-action="live#action_$remove" live-confirm="Delete it?">x</button>'
+    const ask = LiveController.confirm
+
+    afterEach(() => {
+      LiveController.confirm = ask
+    })
+
+    it('sends the action only once the user agrees', async () => {
+      LiveController.confirm = vi.fn(() => false)
+      await mount(button, '["remove"]')
+
+      document.querySelector('button').click()
+      expect(sent).toHaveLength(0)
+      expect(LiveController.confirm).toHaveBeenCalledWith('Delete it?', document.querySelector('button'))
+
+      LiveController.confirm = () => true
+      document.querySelector('button').click()
+      expect(sent).toHaveLength(1)
+    })
+
+    it('waits for a dialog that answers later', async () => {
+      let answer
+      LiveController.confirm = () => new Promise((resolve) => { answer = resolve })
+      await mount(button, '["remove"]')
+
+      document.querySelector('button').click()
+      expect(sent).toHaveLength(0)
+
+      answer(true)
+      await Promise.resolve()
+      expect(sent).toHaveLength(1)
+    })
+
+    it('asks nothing when it is blank', async () => {
+      LiveController.confirm = vi.fn()
+      await mount(button.replace('Delete it?', ''), '["remove"]')
+
+      document.querySelector('button').click()
+
+      expect(LiveController.confirm).not.toHaveBeenCalled()
+      expect(sent).toHaveLength(1)
+    })
+
+    it("asks a submit button's question rather than its form's", async () => {
+      LiveController.confirm = vi.fn(() => false)
+      await mount(`
+        <form data-action="live#form_$save:prevent" live-confirm="Save?">
+          <button live-confirm="Publish?">Publish</button>
+        </form>
+      `, '["save"]')
+
+      document.querySelector('button').click()
+
+      expect(LiveController.confirm).toHaveBeenCalledOnce()
+      expect(LiveController.confirm).toHaveBeenCalledWith('Publish?', document.querySelector('button'))
+      expect(sent).toHaveLength(0)
+    })
+  })
+
+  describe('live-visible', () => {
+    let observers
+
+    class FakeIntersectionObserver {
+      constructor(callback) {
+        this.callback = callback
+        this.observed = new Set()
+        observers.push(this)
+      }
+
+      observe(element) { this.observed.add(element) }
+      unobserve(element) { this.observed.delete(element) }
+      report(isIntersecting) {
+        this.callback(Array.from(this.observed, (target) => ({ target, isIntersecting })))
+      }
+    }
+
+    beforeEach(() => {
+      observers = []
+      vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    async function mountList() {
+      await mount(`
+        <ul><li>1</li></ul>
+        <p data-live-target="visible" data-action="live:visible->live#action_$load" data-live-page-param='"2"'></p>
+      `, '["load"]')
+      const root = document.querySelector('[data-controller=live]')
+      return {
+        observer: observers.at(-1),
+        controller: application.getControllerForElementAndIdentifier(root, 'live'),
+        addRow: () => root.querySelector('ul').insertAdjacentHTML('beforeend', '<li>2</li>'),
+      }
+    }
+
+    it('calls the action as the element comes into view, with its params', async () => {
+      const { observer } = await mountList()
+
+      observer.report(false)
+      expect(sent).toHaveLength(0)
+
+      observer.report(true)
+      expect(sent.at(-1).messages).toEqual([{ _action: 'load', params: 'page=2' }])
+    })
+
+    it('calls it again when the reply added rows and left it in view', async () => {
+      const { observer, controller, addRow } = await mountList()
+      observer.report(true)
+
+      controller.finishLoading()
+      addRow()
+      observer.report(true)
+
+      expect(sent).toHaveLength(2)
+    })
+
+    it('stops when the reply added nothing, until it comes back into view', async () => {
+      const { observer, controller } = await mountList()
+      observer.report(true)
+
+      controller.finishLoading()
+      observer.report(true)
+      expect(sent).toHaveLength(1)
+
+      observer.report(false)
+      observer.report(true)
+      expect(sent).toHaveLength(2)
+    })
+
+    it('waits for the reply before calling it again', async () => {
+      const { observer, addRow } = await mountList()
+      observer.report(true)
+      addRow()
+
+      observer.report(false)
+      observer.report(true)
+
+      expect(sent).toHaveLength(1)
     })
   })
 

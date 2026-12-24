@@ -98,6 +98,49 @@ RSpec.describe 'Warnings about unkeyed loops' do
       expect(warnings.first).to include("#{host}:3:", fix('todo'))
     end
 
+    it 'warns for a loop inside a tag helper, whose body compiles to a tree' do
+      compile(<<~ERB)
+        <div>
+          <%= tag.ul class: 'items' do %>
+            <% items.each do |item| %>
+              <li><input name="note" value="<%= item %>"></li>
+            <% end %>
+          <% end %>
+        </div>
+      ERB
+
+      expect(warnings.length).to eq(1)
+      expect(warnings.first).to include("#{host}:3:", fix('item'))
+    end
+
+    it 'warns for a loop inside form_with, whose body compiles to a tree' do
+      compile(<<~ERB)
+        <div>
+          <%= form_with url: '/x' do |f| %>
+            <% items.each do |item| %>
+              <li><input name="note" value="<%= item %>"></li>
+            <% end %>
+          <% end %>
+        </div>
+      ERB
+
+      expect(warnings).to contain_exactly(a_string_including("#{host}:3:", fix('item')))
+    end
+
+    it 'does not warn for a loop inside another block helper, which stays HTML' do
+      compile(<<~ERB)
+        <div>
+          <%= f.fields_for :lines do |l| %>
+            <% items.each do |item| %>
+              <li><input name="note" value="<%= item %>"></li>
+            <% end %>
+          <% end %>
+        </div>
+      ERB
+
+      expect(warnings).to be_empty
+    end
+
     it 'warns for a select and a textarea' do
       compile(wrapped(<<~ERB))
         <% items.each do |item| %>

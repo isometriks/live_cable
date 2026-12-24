@@ -55,9 +55,15 @@ module LiveCable
       CODE_TYPES = %i[code expr expr_escaped expr_block expr_block_escaped expr_block_end].freeze
       EXPRESSION_TYPES = %i[expr expr_escaped].freeze
 
-      Scope = Struct.new(:id, :var, :statics)
-      Conditional = Struct.new(:var)
+      # last is what the scope's code wrote last: :text, :expr, :loop, :helper,
+      # :partial, :node, :code, a CodeValue, a Conditional or nil
+      Scope = Struct.new(:id, :var, :statics, :last)
+      # tails holds each branch's last value, by its scope id, for a helper's blank body
+      Conditional = Struct.new(:var, :tails)
+      # The variable that holds a code tag's value
+      CodeValue = Struct.new(:var)
       Loop = Struct.new(:id, :rows, :keys, :unkeyed)
+      HelperFrame = Struct.new(:var, :tail_scope, :label, :outer, :tail_var)
       StreamFrame = Struct.new(:name, :scope, :param, :user_id_code, :location, :path, :outer_src, :virtual_path,
         :key_id)
 
@@ -91,6 +97,10 @@ module LiveCable
           case type
           when :text then add_text(value)
           when :code then add_code(value, context)
+          when :expr_block, :expr_block_escaped, :expr_block_end
+            # A structured helper's tags; any other block helper arrives opaque
+            unsupported!("unexpected #{type} token") unless context.is_a?(Structure)
+            add_code(value, context)
           when *EXPRESSION_TYPES then add_expression(type, value)
           when :opaque_open then index = add_opaque(index)
           else unsupported!("unexpected #{type} token")
@@ -150,6 +160,7 @@ module LiveCable
         # Ruby reads a CRLF in the source of a plain part as LF, so the
         # statics do the same.
         current_scope.statics.last << text.gsub("\r\n", "\n")
+        current_scope.last = :text
       end
 
       # @param code [String]
@@ -158,13 +169,14 @@ module LiveCable
       def add_code(code, structure)
         unless structure.is_a?(Structure)
           check_control_flow(code)
-          emit(code)
-          return
+          return add_plain_code(code)
         end
 
         op, *args = structure.ops.first
         return open_stream(*args) if op == :stream_open
         return close_stream if op == :stream_close
+        return open_helper(code, *args) if op == :helper_open
+        return close_helper(code) if op == :helper_close
 
         # `x = if ...` would take its value from the bookkeeping below
         if op == :cond_open && !code.match?(CONDITIONAL_KEYWORD)
@@ -176,6 +188,19 @@ module LiveCable
         structure.ops.each { |op, *args| after(op, *args) }
       end
 
+      # In a helper's body the tag's value is kept, as it may be the body's
+      # last (see #tail_code), when the tag is whole statements.
+      #
+      # @param code [String] A code tag that opens or closes nothing
+      # @return [void]
+      def add_plain_code(code)
+        kept = stack.last.is_a?(Scope) && !code.strip.empty?
+        value = CodeValue.new(next_var) if kept && stack.any?(HelperFrame) && Prism.parse(code).success?
+
+        emit(value ? "#{value.var} = begin; #{code}\nend" : code)
+        stack.last.last = value || :code if kept
+      end
+
       # @param op [Symbol]
       # @param args [Array] The op's arguments
       # @return [void]
@@ -184,12 +209,12 @@ module LiveCable
         when :cond_open
           var = next_var
           src << "#{var} = { '#{Tree::SCOPE}' => nil }\n"
-          stack << Conditional.new(var)
+          stack << Conditional.new(var, {})
         when :branch
-          close_scope if stack.last.is_a?(Scope)
+          close_branch if stack.last.is_a?(Scope)
           unsupported!('branch outside a conditional') unless stack.last.is_a?(Conditional)
         when :cond_close
-          close_scope if stack.last.is_a?(Scope)
+          close_branch if stack.last.is_a?(Scope)
         when :loop_open
           rows = next_var
           keys = args[1] ? next_var : nil
@@ -224,7 +249,11 @@ module LiveCable
       def close_partial
         partial_paths.pop
         scope = partials.pop
-        return unless scope
+        unless scope
+          # Its variables are its block's own, so what follows can't read them
+          current_scope.last = :partial
+          return
+        end
 
         unsupported!('partial closed out of order') unless stack.last.equal?(scope)
         stack.pop
@@ -248,7 +277,7 @@ module LiveCable
         when :cond_close
           conditional = stack.pop
           unsupported!('end without a conditional') unless conditional.is_a?(Conditional)
-          finish(conditional.var)
+          finish(conditional.var, conditional)
         when :loop_open
           loop_frame = stack.last
           scope = open_scope(args[0])
@@ -270,7 +299,7 @@ module LiveCable
           # A loop with fields has already warned
           src << loop_frame.unkeyed.row_check(loop_frame.rows) if loop_frame.unkeyed && !loop_frame.unkeyed.fields?
 
-          finish(node)
+          finish(node, :loop)
         end
       end
 
@@ -315,6 +344,95 @@ module LiveCable
         finish("__lc_stream(#{frame.name.inspect}, #{frame.scope})")
       end
 
+      # The helper is called as written, with the body's code inside its
+      # block. The block writes nothing and returns a marker, so the helper's
+      # HTML splits into its open and close tags (see PartialRenderer).
+      #
+      # At the top of the template the helper is a scope of its own, which
+      # holds its tags and its body, like a live partial's.
+      #
+      # @param code [String] The helper's call, up to its block's parameters
+      # @param outer_scope [Integer] The helper's own scope, at the top of the template
+      # @param body_scope [Integer]
+      # @param tail_scope [Integer] The scope of what a blank body renders
+      # @param label [String] The helper's name
+      # @return [void]
+      def open_helper(code, outer_scope, body_scope, tail_scope, label)
+        check_control_flow(code)
+        if stack.empty?
+          outer = open_scope(outer_scope)
+          src << "#{outer.var} = []\n"
+        end
+        var = next_var
+        body = Scope.new(body_scope, next_var, [+''])
+        tail_var = next_var
+        src << "#{body.var} = []\n#{tail_var} = nil\n"
+        src << "#{var} = #{code}\n__lc_helper_run do\n"
+        stack << HelperFrame.new(var, tail_scope, label, outer, tail_var)
+        statics[body_scope] = body.statics
+        stack << body
+      end
+
+      # A body that renders blank is replaced, as capture replaces it, by
+      # what the block returned last (see #tail_code).
+      #
+      # @param code [String] The block's end
+      # @return [void]
+      def close_helper(code)
+        body = stack.pop
+        frame = stack.pop
+        unsupported!('helper closed out of order') unless body.is_a?(Scope) && frame.is_a?(HelperFrame)
+
+        # The tail reads the body's own variables, so it is taken inside the block
+        blank = body.statics.all? { |static| static.match?(/\A[[:space:]]*\z/) }
+        if blank
+          tail = tail_code(body) or unsupported!("a helper's body that may render blank ends with code")
+          src << "#{frame.tail_var} = #{tail}\n"
+        end
+
+        src << "end\n" << code << "\n"
+        tags = next_var
+        src << "#{tags} = __lc_helper_split(#{frame.var}, #{frame.label.inspect})\n"
+        add_value("#{tags}[0]")
+
+        node = "{ '#{Tree::SCOPE}' => #{body.id}, '#{Tree::VALUES}' => #{body.var} }"
+        if blank
+          statics[frame.tail_scope] = [+'', +'']
+          tail = "{ '#{Tree::SCOPE}' => #{frame.tail_scope}, '#{Tree::VALUES}' => [#{frame.tail_var}] }"
+          node = "__lc_helper_body(#{node}, #{tail})"
+        end
+        add_value(node)
+        add_value("#{tags}[1]")
+        current_scope.last = :helper
+        return unless frame.outer
+
+        stack.pop
+        finish("{ '#{Tree::SCOPE}' => #{frame.outer.id}, '#{Tree::VALUES}' => #{frame.outer.var} }")
+      end
+
+      # What `capture` writes for a blank body: the block's last value, when
+      # it is a String. The last statement here is the body's last text, its
+      # last value, a code tag, a loop (which returns its collection), a
+      # helper (whose tags make the body not blank), a live partial (blank, as
+      # the body is), or a conditional, whose value is its branch's last.
+      #
+      # @param scope [Scope]
+      # @return [String, nil] Ruby for the value, or nil when it can't be known
+      def tail_code(scope)
+        case scope.last
+        when :text then scope.statics.last.inspect
+        when :expr then "#{scope.var}.last"
+        when :loop, :helper, :partial, nil then "''"
+        when CodeValue then "(#{scope.last.var}.is_a?(String) ? __lc_esc(#{scope.last.var}) : '')"
+        when Conditional
+          tails = scope.last.tails
+          return if tails.value?(nil)
+
+          branches = tails.map { |id, code| "when #{id} then #{code}" }.join("\n")
+          "(case #{scope.last.var}['#{Tree::SCOPE}']\n#{branches}\nelse ''\nend)"
+        end
+      end
+
       # @param type [Symbol] :expr or :expr_escaped
       # @param code [String]
       # @return [void]
@@ -324,6 +442,7 @@ module LiveCable
         check_control_flow(code)
         method = raw_expression.call(type) ? '__lc_raw' : '__lc_esc'
         add_value("#{method}((#{code}\n))")
+        current_scope.last = :expr
       end
 
       # The id the compiler gives a stream's row is its key, which the row's
@@ -366,6 +485,7 @@ module LiveCable
         code = opaque_code.call(captured)
         declare_locals(code)
         add_value("__lc_capture do\n#{code}\nend")
+        current_scope.last = :expr
 
         index
       end
@@ -414,23 +534,32 @@ module LiveCable
       end
 
       # @param var [String] The variable that holds a finished node
+      # @param kind [Symbol, Conditional] What wrote it, for the scope's last statement
       # @return [void]
-      def finish(var)
+      def finish(var, kind = :node)
         if stack.empty?
           unsupported!('more than one block') if root_var
           self.root_var = var
         else
           add_value(var)
+          current_scope.last = kind
         end
       end
 
       # @param id [Integer]
       # @return [Scope]
       def open_scope(id)
-        scope = Scope.new(id, next_var, [+''])
+        scope = Scope.new(id, next_var, [+''], nil)
         statics[id] = scope.statics
         stack << scope
         scope
+      end
+
+      # @return [void]
+      def close_branch
+        scope = stack.last
+        close_scope
+        stack.last.tails[scope.id] = tail_code(scope) if stack.last.is_a?(Conditional)
       end
 
       # @return [void]

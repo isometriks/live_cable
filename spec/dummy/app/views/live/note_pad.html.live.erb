@@ -1,0 +1,19 @@
+<div>
+  <ul>
+    <% notes.each do |note| %>
+      <li live-key="<%= note %>">
+        <%= note %>
+        <button live-action="remove" live-value-note="<%= note %>" live-confirm="Remove <%= note %>?">Remove <%= note %></button>
+      </li>
+    <% end %>
+  </ul>
+  <% if closed %>
+    <button live-action="reopen" live-focus>Reopen</button>
+  <% else %>
+    <form live-form="add">
+      <input name="note" aria-label="Note" live-focus>
+      <button name="then" value="another">Add another</button>
+      <button name="then" value="close">Add and close</button>
+    </form>
+  <% end %>
+</div>

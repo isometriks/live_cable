@@ -132,7 +132,8 @@ RSpec.describe 'Children rendered inline by a parent' do
 
       holder.perform(:hide)
 
-      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'boom'))
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'boom'),
+        context: a_kind_of(Hash))
       expect(holder.broadcasts(:_refresh).size).to eq(1)
       expect(holder.connection.get_component('shared_counter/test-counter')).to be_nil
     end

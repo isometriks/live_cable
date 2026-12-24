@@ -103,11 +103,11 @@ with `secret_key_base` and never reveals the values. See
 
 Renders a [collection stream](/guide/collection-streams) declared with
 [`stream`](/api/component#stream-name-initial-nil-dom-id-nil-limit-nil-keep-nil), as the
-only content of an element whose [`live-stream`](#live-stream) attribute is the
-stream's name. The block renders one row, and its parameter is the row:
+only content of an element, which gets a [`live-stream`](#live-stream) attribute
+naming the stream. The block renders one row, and its parameter is the row:
 
 ```erb
-<ul class="messages" live-stream="messages">
+<ul class="messages">
   <%= live_stream_for :messages do |message| %>
     <li class="message"><%= message.body %></li>
   <% end %>
@@ -120,8 +120,8 @@ file, the line and the fix, when:
 
 - it isn't an output tag, its name isn't a Symbol literal, or its `do` block
   doesn't take exactly one parameter;
-- its element doesn't carry a static `live-stream` equal to the name, holds
-  anything else, or is a `<table>`, a `<p>`, or inside `<svg>` or `<math>`;
+- its element holds anything else, has a `live-stream` that is dynamic or names
+  another stream, or is a `<table>`, a `<p>`, or inside `<svg>` or `<math>`;
 - it is inside a loop, a block helper, `begin`/`rescue`, or a block the
   compiler renders as HTML;
 - the template renders the stream twice;
@@ -185,7 +185,7 @@ The LiveCable Stimulus controller is automatically added. You can combine it wit
 
 ### Accessing Reactive Variables
 
-Reactive variables are automatically available as local variables in your component templates:
+Reactive variables are automatically available as local variables in your component templates, `.live.erb` and `.html.erb` alike:
 
 ```erb
 <div>
@@ -194,6 +194,20 @@ Reactive variables are automatically available as local variables in your compon
   <p>Items: <%= items.size %></p>
 </div>
 ```
+
+They are Ruby locals, so a tag can reassign one (`<% items = items.sort %>`, `<% count += 1 %>`), and the tags after it see the new value. Reassigning the local doesn't change the reactive variable. See [Locals Follow Ruby's Scopes](/guide/partial-rendering#locals-follow-ruby-s-scopes).
+
+### `local_assigns`
+
+`local_assigns` is a Hash of the template's locals as the template started: every reactive variable, `shared` variable and connection identifier, and `component`.
+
+```erb
+<% count += 10 %>
+<p><%= count %> (was <%= local_assigns[:count] %>)</p>
+<p><%= local_assigns.fetch(:filter, 'all') %></p>
+```
+
+In a live partial, `local_assigns` holds the locals passed at the call site instead.
 
 ### Accessing Connection Identifiers
 
@@ -244,52 +258,43 @@ A component rendered inside another doesn't need `live-ignore`. The parent's ren
 
 ### `live-key`
 
-Provides identity hints for list items to preserve DOM elements during reordering.
+Identifies a row of a list, so a row that moves keeps its element, along with
+its focus and what the user typed:
 
-**Usage:**
 ```erb
 <ul>
   <% items.each do |item| %>
-    <li live-key="<%= item.id %>">
-      <%= item.name %>
-    </li>
+    <li live-key="<%= item.id %>"><%= item.name %></li>
   <% end %>
 </ul>
 ```
 
-**When to use:**
-- Lists that can be reordered
-- Dynamic lists where items can be added/removed
-- When you want to preserve input focus or other element state
-
-In a `.live.erb` loop, a `live-key` or `id` on the one element the loop body renders also keys its rows, so the server sends only the rows that changed and the client patches them in place. A loop body that is only a `live(...)` call needs no key: its rows are keyed by the child's live id. See [Row Keys](/guide/partial-rendering#row-keys).
-
-**Best practices:**
-- Use stable identifiers (database IDs, UUIDs)
-- Don't use array indices
-- Ensure keys are unique within the parent element
+An `id` works too. [Collection stream](/guide/collection-streams) rows and
+loops of `live(...)` calls are keyed for you. See
+[Row Keys](/guide/partial-rendering#row-keys) for what a key may be and what it
+saves.
 
 ### `live-stream`
 
-Marks the element that holds a collection stream's rows. Its value is the
-stream's name, written statically, and its only content is the stream's
-[`live_stream_for`](#live-stream-for) call:
+Marks the element that holds a collection stream's rows, so the page can find
+them. LiveCable adds it to the element around a
+[`live_stream_for`](#live-stream-for) call, so you don't need to write it:
 
 ```erb
-<tbody live-stream="entries">
+<tbody>
   <%= live_stream_for :entries do |entry| %>
     <tr><td><%= entry.description %></td></tr>
   <% end %>
 </tbody>
 ```
 
-Its other attributes may be dynamic. The page finds a stream's rows through it,
-so the attribute is reserved: an element with `live-stream` and no
-`live_stream_for` fails to compile.
+This renders `<tbody live-stream="entries">`. If you do write it, its value must
+be the stream's name, written statically. The attribute is reserved: an element
+with `live-stream` and no `live_stream_for` fails to compile.
 
 ## Custom Attributes Reference
 
-LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable's loading handling.
+LiveCable provides several custom HTML attributes. `live-action`, `live-form`, `live-visible`, `live-reactive`, `live-value-*` and `live-debounce` are transformed into Stimulus attributes; `live-confirm`, `live-focus`, `live-disable-with` and `live-loading` stay as they are and are read or set by LiveCable.
 
 ### `live-action`
 
@@ -367,6 +372,49 @@ Adds debouncing to reactive/form updates.
 ```
 
 For complete documentation, see [Actions & Events](/guide/actions-events).
+
+### `live-confirm`
+
+Asks the user before a `live-action` or `live-form` sends anything. It goes on the element with the action, on the form, or on one of its submit buttons, whose question is asked instead of the form's. A blank value asks nothing.
+
+**Syntax:** `live-confirm="question"`
+
+**Example:**
+```erb
+<button live-action="delete" live-confirm="Delete this item?">Delete</button>
+```
+
+See [Asking First with `live-confirm`](/guide/actions-events#asking-first-with-live-confirm).
+
+### `live-focus`
+
+Focuses the element when the reply to the component's own message adds it to the page.
+
+**Syntax:** `live-focus`
+
+**Example:**
+```erb
+<% if editing %>
+  <input name="title" value="<%= title %>" live-focus>
+<% end %>
+```
+
+See [Moving Focus with `live-focus`](/guide/actions-events#moving-focus-with-live-focus).
+
+### `live-visible`
+
+Calls an action when the element scrolls into view, for a list that loads more as its end is reached.
+
+**Syntax:** `live-visible="action_name"`
+
+**Example:**
+```erb
+<% if more? %>
+  <p live-visible="load_more">Loading more…</p>
+<% end %>
+```
+
+See [Loading More on Scroll with `live-visible`](/guide/actions-events#loading-more-on-scroll-with-live-visible).
 
 ### `live-disable-with`
 

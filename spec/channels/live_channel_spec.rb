@@ -74,7 +74,7 @@ RSpec.describe LiveChannel, type: :channel do
     end
 
     it 'subscribes a component that declares streams from a page that speaks the protocol' do
-      subscribe(component: 'stream_feed', id: 'new', protocol: LiveChannel::PROTOCOL)
+      subscribe(component: 'stream_feed', id: 'new', protocol: LiveChannel::STREAM_OPS)
 
       expect(transmissions.last).to have_key('_refresh')
     end
@@ -85,12 +85,44 @@ RSpec.describe LiveChannel, type: :channel do
       expect(transmissions.last).to have_key('_refresh')
     end
 
+    describe 'the parts a render left unchanged' do
+      def refresh_after(component, id, protocol, &change)
+        subscribe(component:, id:, protocol:)
+        live_connection.synchronize do
+          change.call(live_connection.get_component("#{component}/#{id}"))
+          live_connection.broadcast_changeset
+        end
+        transmissions.last['_refresh']
+      end
+
+      it 'are left out for a page that can place the rest by index' do
+        parts = refresh_after('shared_counter', 'sparse', LiveChannel::SPARSE_PARTS, &:bump)['p']
+
+        expect(parts).to be_a(Hash)
+        expect(parts.values).to eq(['1'])
+      end
+
+      it 'are null for an older page, whose changed part sits at the same index' do
+        sparse = refresh_after('shared_counter', 'sparse', LiveChannel::SPARSE_PARTS, &:bump)['p']
+        padded = refresh_after('shared_counter', 'padded', LiveChannel::STREAM_OPS, &:bump)['p']
+
+        expect(padded).to include(nil)
+        expect(padded.index(padded.compact.first).to_s).to eq(sparse.keys.first)
+      end
+
+      it 'leave a first render the whole list' do
+        subscribe(component: 'shared_counter', id: 'first', protocol: LiveChannel::SPARSE_PARTS)
+
+        expect(transmissions.last['_refresh']['p']).to be_an(Array)
+      end
+    end
+
     it 'transmits an _error when no component could be built' do
       allow(Rails.error).to receive(:report)
 
       subscribe(component: 'no_such_component', id: 'c1')
 
-      expect(Rails.error).to have_received(:report).with(an_instance_of(LiveCable::Error))
+      expect(Rails.error).to have_received(:report).with(an_instance_of(LiveCable::Error), context: a_kind_of(Hash))
       expect(transmissions.last['_error']).to include('LiveCable::Error')
     end
 
@@ -254,7 +286,8 @@ RSpec.describe LiveChannel, type: :channel do
       expect(live_connection.get_component('failing_disconnect/a')).to be_nil
       expect(live_connection.get_component('stream_test/b')).to be_nil
       expect(stream.live_connection).to be_nil
-      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'))
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'),
+        context: a_kind_of(Hash))
     end
   end
 
@@ -410,7 +443,8 @@ RSpec.describe LiveChannel, type: :channel do
 
       expect(replies.last).not_to have_key('_error')
       expect(live_connection.get_component('failing_disconnect/f1').count).to eq(2)
-      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'))
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: 'save_last_seen failed'),
+        context: a_kind_of(Hash))
     end
   end
 
@@ -636,6 +670,49 @@ RSpec.describe LiveChannel, type: :channel do
 
       expect(transmissions.size).to eq(1)
       expect(transmissions.last['_error']).to include('boom')
+    end
+  end
+
+  describe 'what ActionCable logs for a message' do
+    let(:log) { StringIO.new }
+
+    before do
+      allow(ActionCable.server.config).to receive(:filter_parameters).and_return([:passw])
+      subscribe(component: 'counter', id: 'c1')
+      allow(subscription).to receive(:logger).and_return(Logger.new(log))
+    end
+
+    it 'filters a form field by its name' do
+      perform(:receive,
+        messages: [{ '_action' => 'increment', 'params' => 'user%5Bpassword%5D=hunter2&user%5Bname%5D=ann' }])
+
+      expect(log.string).to include('increment', 'ann', '[FILTERED]')
+      expect(log.string).not_to include('hunter2')
+    end
+
+    it 'filters a reactive write by the variable it sets' do
+      perform(:receive, messages: [{ '_action' => '_reactive', 'name' => 'password', 'value' => 'hunter2' }])
+
+      expect(log.string).to include('password', '[FILTERED]')
+      expect(log.string).not_to include('hunter2')
+    end
+
+    it 'still answers a message it cannot read' do
+      connection.transmissions.clear
+
+      perform(:receive, messages: [{ '_action' => 'increment', 'params' => 'a=1&a[b]=2' }])
+
+      expect(log.string).to include('[UNREADABLE]')
+      expect(transmissions).not_to be_empty
+    end
+
+    it "still answers a message with a name that isn't valid UTF-8" do
+      connection.transmissions.clear
+
+      perform(:receive, messages: [{ '_action' => 'increment', 'params' => '%FF=hunter2' }])
+
+      expect(log.string).not_to include('hunter2')
+      expect(transmissions).not_to be_empty
     end
   end
 end

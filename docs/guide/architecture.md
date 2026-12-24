@@ -340,10 +340,10 @@ nested in the diffs of the branches around it:
 ```json
 {
   "h": "f2dfc5e7b3ce",
-  "p": [null, { "d": { "1": { "o": [
+  "p": { "1": { "d": { "1": { "o": [
     ["a", "messages_message_3", ["Cy", "three"]],
     ["d", "messages_message_2"]
-  ] } } }, null]
+  ] } } } }
 }
 ```
 
@@ -365,24 +365,14 @@ component from that copy. See
 An insert of a key the page holds replaces that row where it is, and an update
 or delete of a key it doesn't hold does nothing, because the server doesn't
 know which rows the page has. Clients before 0.8 move a re-inserted row instead,
-so the 0.8 client subscribes with `protocol: 3`, and a component that declares
-streams shows an older page "This page is out of date. Reload to continue."
+so a client since 0.8 subscribes with `protocol: 3` or higher, and a component
+that declares streams shows an older page "This page is out of date. Reload to
+continue."
 
 ### Special Attributes
 
 - **`live-ignore`**: Skip updating this element and its children, such as a `<turbo-frame>` Turbo navigates or a third-party widget (see [`live-ignore`](/api/helpers#live-ignore))
-- **`live-key`**: Identity hint for list items (preserves DOM elements during reordering), and in a `.live.erb` loop the key of its rows (see [Row Keys](/guide/partial-rendering#row-keys))
-
-Example:
-```erb
-<% items.each do |item| %>
-  <li live-key="<%= item.id %>">
-    <%= item.name %>
-  </li>
-<% end %>
-```
-
-When items are reordered, morphdom uses `live-key` to move existing elements instead of destroying and recreating them.
+- **`live-key`**: Identifies a row of a list, so morphdom moves its element instead of rebuilding it (see [Row Keys](/guide/partial-rendering#row-keys))
 
 ### Performance Comparison
 
@@ -756,19 +746,20 @@ before a `stream_from` callback sees its component, and the reverse. A callback
 that reloads a collection from the database can't land between an action's
 save and the push that follows it.
 
-The jobs can start in any order, so LiveCable also queues a socket's
-`LiveChannel` messages, subscribes and unsubscribes as they are read, and each
-job runs the oldest one waiting. The server applies them in the order the
-client sent them: a burst of `live-reactive` updates followed by a submit, or
+LiveCable also queues a socket's `LiveChannel` messages, subscribes,
+unsubscribes and broadcasts as they arrive, and runs them oldest first, one job
+at a time. The server applies messages in the order the client sent them: a
+burst of `live-reactive` updates followed by a submit, or
 the messages a component held while the socket was down, can't overtake one
 another. Your own channels on the same socket are left to ActionCable as they
 were.
 
-What it costs: a job waiting on the lock holds a worker thread while it waits.
-Different connections still run in parallel, so this only matters when one
-connection is busy - a slow action and a stream of broadcasts to the same
-socket. If your actions are slow, raise `worker_pool_size` (and the database
-pool with it), or move the slow part to a job and let it broadcast back.
+One busy socket can't hold up the others: however much it has waiting, it uses
+one worker thread, and other sockets' work gets its turn between two pieces of
+its own. What a slow action does hold is that one thread, so four sockets each
+running one still fill the default pool. If your actions are slow, raise
+`worker_pool_size` (and the database pool with it), or move the slow part to a
+background job and let it broadcast back.
 
 Work you start on threads of your own - a `Thread.new` in `after_connect`,
 say - is outside all of this. Wrap anything it does to a component in
@@ -776,14 +767,16 @@ say - is outside all of this. Wrap anything it does to a component in
 
 ## Debugging Tips
 
-### Enable ActionCable Logging
+### Read the ActionCable Log
 
-ActionCable has its own logging that can be enabled in development:
+ActionCable logs each message a component receives, and the start of each one it sends, to the Rails log at the `debug` level, which is the default in development. To see them elsewhere, lower the log level for the application:
 
 ```ruby
-# config/environments/development.rb
-config.action_cable.log_level = :debug
+# config/environments/staging.rb
+config.log_level = :debug
 ```
+
+Form fields and `live-reactive` writes are logged under their own names, so [`config.filter_parameters`](https://guides.rubyonrails.org/configuring.html#config-filter-parameters) hides what it lists, as it does for a request. The start of a render is logged as sent, so don't render a secret back to the page.
 
 ### Inspect Component State
 

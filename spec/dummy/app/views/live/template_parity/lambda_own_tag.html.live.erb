@@ -1,0 +1,8 @@
+<div>
+  <% double = ->(v) { v * 2 } %>
+  <b id="d"><%= double.(n) %></b>
+  <% scale = n %>
+  <% times = ->(v) { v * scale } %>
+  <b id="t"><%= times.(3) %></b>
+  <%= [n].map(&double).first %>
+</div>

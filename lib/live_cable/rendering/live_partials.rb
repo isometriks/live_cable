@@ -373,6 +373,9 @@ module LiveCable
         # @return [String] The partial's Ruby, at the same offsets as in the file
         attr_reader :ruby
 
+        # @return [HelperIndex]
+        attr_reader :helpers
+
         # @return [Array<Symbol>] Locals the partial assigns at its top level
         attr_reader :own_locals
 
@@ -382,6 +385,7 @@ module LiveCable
           source = template.encode!
           @signature = Signature.parse(source, identifier)
           @ast = parse(source)
+          @helpers = HelperIndex.parse(source)
           @ruby = without_comments(::Herb.extract_ruby(source), ast)
 
           program = parse_ruby

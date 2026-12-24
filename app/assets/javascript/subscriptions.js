@@ -26,11 +26,35 @@ import { builtRows, heldContainer, heldStreams, nodeAt, patchRows, rowOpLoops } 
 
 const consumer = createConsumer()
 
-// Sent on subscribe: 3 and up apply row ops the way collection streams need
-const PROTOCOL = 3
+// Sent on subscribe: 3 and up apply row ops the way collection streams need,
+// 4 and up take a render without its unchanged parts
+const PROTOCOL = 4
 
 // Keys of a _refresh frame
 const Frame = Object.freeze({ TEMPLATE: 'h', PARTS: 'p', STATICS: 's', CHILDREN: 'c' })
+
+/**
+ * Pads the parts of a render, and of the children it carries, with null where
+ * the server left out the unchanged ones.
+ * @param {Object|string} refresh
+ * @returns {Object|string} The refresh
+ */
+function padParts(refresh) {
+  if (typeof refresh === 'string') {
+    return refresh
+  }
+
+  const parts = refresh[Frame.PARTS] ?? {}
+
+  if (!Array.isArray(parts)) {
+    const length = Math.max(-1, ...Object.keys(parts).map(Number)) + 1
+    refresh[Frame.PARTS] = Array.from({ length }, (_, index) => parts[index] ?? null)
+  }
+
+  Object.values(refresh[Frame.CHILDREN] ?? {}).forEach(padParts)
+
+  return refresh
+}
 
 const CHILD_PLACEHOLDER = /<LiveCable child-live-id="([^"]+)"><\/LiveCable>/g
 const CHILD_COMMENT = /^live-cable-child (.+)$/
@@ -362,6 +386,33 @@ function restoreFocus(focused, selection) {
 
   if (selection) {
     focused.setSelectionRange(...selection)
+  }
+}
+
+/**
+ * @param {Element} root
+ * @returns {Set<Element>} The elements that ask for focus
+ */
+function askingForFocus(root) {
+  return new Set(root.querySelectorAll('[live-focus]'))
+}
+
+/**
+ * Focus the first element a reply brought that asks for it with live-focus,
+ * or else what had focus before.
+ * @param {Element} root - The component
+ * @param {Set<Element>|null} asking - What asked before the reply; null for a
+ *   render that moves no focus, such as one that is no reply
+ * @param {Element|null} focused - What had focus before the page changed
+ * @param {Array<number>|null} selection - Its selection then, for a typed field
+ */
+function settleFocus(root, asking, focused, selection) {
+  const wanted = asking && Array.from(root.querySelectorAll('[live-focus]')).find(element => !asking.has(element))
+
+  if (wanted) {
+    wanted.focus()
+  } else {
+    restoreFocus(focused, selection)
   }
 }
 
@@ -1119,6 +1170,8 @@ class Subscription {
   #pending = []
   /** @type {number} - The render count when the first in-flight message was sent */
   #renderCountAtSend = 0
+  /** @type {Set<Element>} - What asked for focus when the first in-flight message was sent */
+  #askingAtSend = new Set()
   /** @type {Map<string, *>} - The value last sent for each live-reactive name */
   #sentValues = new Map()
   /** @type {boolean} - Whether the server ended the subscription for good */
@@ -1258,6 +1311,7 @@ class Subscription {
     // What reactive writes sent is kept until the replies to them have all come
     if (this.#controller?.inFlight === 1) {
       this.#renderCountAtSend = this.#componentState.renderCount
+      this.#askingAtSend = askingForFocus(this.#controller.element)
       this.#sentValues.clear()
     }
 
@@ -1270,6 +1324,14 @@ class Subscription {
     if (!this.#confirmed || !this.#subscription.send(message)) {
       this.#pending.push(message)
     }
+  }
+
+  /**
+   * Whether a message would go out now, rather than be held.
+   * @returns {boolean}
+   */
+  get confirmed() {
+    return this.#confirmed
   }
 
   /**
@@ -1395,6 +1457,8 @@ class Subscription {
 
       this.#pending.shift()
     }
+
+    this.#controller?.rendered()
   }
 
   /**
@@ -1439,6 +1503,10 @@ class Subscription {
 
     for (let i = 0; i < lost; i++) {
       settled = this.#controller.finishLoading()
+    }
+
+    if (lost > 0) {
+      this.#controller.messagesLost()
     }
 
     return settled
@@ -1505,7 +1573,7 @@ class Subscription {
       this.#handleStatus(data['_status'])
     } else if (data['_refresh']) {
       const legacy = !('_reply' in data)
-      this.#handleRefresh(data['_refresh'], { reply: legacy || data['_reply'] === true, legacy })
+      this.#handleRefresh(padParts(data['_refresh']), { reply: legacy || data['_reply'] === true, legacy })
     } else if (data['_error']) {
       this.#handleError(data['_error'])
     } else if (data['_ack']) {
@@ -1518,10 +1586,14 @@ class Subscription {
       const answered = this.#controller ? this.#awaitingReply() : null
 
       if (data['_rendered'] && missed && this.#controller?.inFlight === 1) {
-        this.#handleRefresh(null, { reply: true })
+        this.#handleRefresh(null, { reply: true, askingBefore: this.#askingAtSend })
       } else if (this.#controller?.finishLoading()) {
         this.catchUp(answered)
       }
+    }
+
+    if (data['_refresh'] && this.#controller?.inFlight === 0) {
+      this.#controller.rendered()
     }
 
     // Dispatch after the branch above so events attached to a refresh fire
@@ -1595,9 +1667,11 @@ class Subscription {
    *   component's own message, which ends its loading state
    * @param {boolean} [options.legacy] - Whether it came from a 0.4 server,
    *   which never answers an inline child
+   * @param {Set<Element>} [options.askingBefore] - What asked for focus before
+   *   the answered message, when its render is already on the page
    * @private
    */
-  #handleRefresh(refresh, { reply = false, legacy = false, answered: given = null } = {}) {
+  #handleRefresh(refresh, { reply = false, legacy = false, answered: given = null, askingBefore = null } = {}) {
     // If we're getting a refresh we must be connected
     this.#handleStatus('subscribed')
 
@@ -1625,9 +1699,11 @@ class Subscription {
     // restores once the last one arrives - until then the morph below
     // preserves the pending elements so live-disable-with buttons can't be
     // clicked early.
+    const movesFocus = reply && this.#controller.movesFocus
     const finished = reply && this.#controller.finishLoading()
 
     const rootElement = this.#controller.element
+    const asking = movesFocus ? askingBefore ?? askingForFocus(rootElement) : null
     const stillLoading = this.#controller.isLoading
     const childResults = refresh?.[Frame.CHILDREN] || {}
     const sentValues = this.#sentValues
@@ -1645,7 +1721,7 @@ class Subscription {
 
     if (loops && this.#patchRows(loops, morphing, consumed)) {
       // Moving a row takes focus from what it holds
-      restoreFocus(focused, selection)
+      settleFocus(rootElement, asking, focused, selection)
 
       // What a morph of the whole component would have done besides the rows
       if (reply) {
@@ -1668,7 +1744,7 @@ class Subscription {
     }
 
     // morphdom moves the rows it keeps past a new one, which takes focus from what they hold
-    restoreFocus(focused, selection)
+    settleFocus(rootElement, asking, focused, selection)
 
     if (!rootElement.hasAttribute('live-ignore')) {
       noteShown(rootElement, this.#componentState)

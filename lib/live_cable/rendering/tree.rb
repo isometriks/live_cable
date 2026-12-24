@@ -136,6 +136,26 @@ module LiveCable
         end
       end
 
+      # Whether the node renders only whitespace, as String#blank? sees it.
+      # A stream is never blank.
+      #
+      # @param node [Hash, String, nil]
+      # @param statics [Hash{Integer=>Array<String>}]
+      # @return [Boolean]
+      def blank?(node, statics)
+        return node.to_s.match?(/\A[[:space:]]*\z/) unless node.is_a?(Hash)
+        return false if node.key?(STREAM) || !node.key?(SCOPE)
+
+        scope = scope_of(node)
+        return true if scope.nil?
+
+        rows = loop?(node) ? node[ROWS] : [node[VALUES]]
+        return true if rows.empty?
+        return false unless statics.fetch(scope) { statics.fetch(scope.to_s) }.all? { |s| blank?(s, statics) }
+
+        rows.all? { |row| row.all? { |value| blank?(value, statics) } }
+      end
+
       # The update that turns prev into current, or nil when they are equal.
       #
       # @param prev [Hash] The node the client holds

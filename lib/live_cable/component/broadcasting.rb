@@ -64,7 +64,7 @@ module LiveCable
             end
 
             events = flush_events
-            data = { _refresh: result.as_json, _reply: live_connection&.take_reply(self, rendering: true) }
+            data = { _refresh: refresh_json(result), _reply: live_connection&.take_reply(self, rendering: true) }
             data[:_subscribed] = true if subscribed
             live_connection&.carried(data[:_refresh][LiveCable::Rendering::RenderResult::CHILDREN])
 
@@ -81,6 +81,14 @@ module LiveCable
       end
 
       private
+
+      # @param result [LiveCable::Rendering::RenderResult, String]
+      # @return [Hash, String] The render in the form the page understands
+      def refresh_json(result)
+        return result.as_json unless result.is_a?(LiveCable::Rendering::RenderResult)
+
+        result.as_json(sparse: channel.params[:protocol].to_i >= LiveChannel::SPARSE_PARTS)
+      end
 
       # @yield The render, marked on the connection while it runs
       # @return [Object] What the block returns

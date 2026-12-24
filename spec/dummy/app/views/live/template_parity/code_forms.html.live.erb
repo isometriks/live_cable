@@ -1,0 +1,18 @@
+<div>
+  <% x = n # trailing comment %>
+  <b id="x"><%= x %></b>
+  <% y = <<~TXT
+    hi #{name}
+  TXT
+  %>
+  <b id="y"><%= y.strip %></b>
+  <%- z = n * 2 -%>
+  <b id="z"><%= z %></b>
+  <% a = 1; b = a + n %>
+  <b id="ab"><%= a %>/<%= b %></b>
+  <b id="raw"><%== "<i>#{x}</i>" %></b>
+  <% if (found = items.find { |i| i.start_with?('i') }) %><b id="found"><%= found %></b><% end %>
+  <b id="found2"><%= found.inspect %></b>
+  <% s = items.map do |i| %><%= i %><% end %>
+  <b id="s"><%= s.size %></b>
+</div>

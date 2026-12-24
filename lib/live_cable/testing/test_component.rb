@@ -41,6 +41,24 @@ module LiveCable
         )
       end
 
+      # Submit the form the component rendered for an action, with the fields
+      # it holds and those given, as the browser would. Raises for a field,
+      # option or button the form doesn't have.
+      #
+      # @param action [Symbol, String] The action in the form's live-form
+      # @param fields [Hash] What the user fills in, by field name, nested as
+      #   the action's params are
+      # @param button [String, nil] The submit button pressed, by its label or name
+      # @param named [Hash] The same as fields, without braces; a field named
+      #   button needs them
+      # @return [void]
+      def submit_form(action, fields = {}, button: nil, **named)
+        form = Form.find(rendered_html, live_id, action.to_s)
+        form.fill(fields.merge(named))
+
+        receive_message('_action' => action.to_s, 'params' => form.submit(button:))
+      end
+
       # Update a writable reactive variable, as if the client sent a
       # live-reactive input update. Raises (or broadcasts an _error when
       # mounted with raise_errors: false) for non-writable variables.

@@ -1,0 +1,10 @@
+<div>
+  <% if flag %><% maybe = 1 %><% end %>
+  <b id="d1"><%= defined?(maybe).inspect %></b>
+  <b id="d2"><%= defined?(nothing_here).inspect %></b>
+  <b id="d3"><%= defined?(name).inspect %></b>
+  <b id="d4"><%= defined?(@foo).inspect %></b>
+  <b id="d5"><%= defined?(maybe) ? maybe.inspect : 'undef' %>-<%= n %></b>
+  <% [1].each { inner_only = 1 } %>
+  <b id="d6"><%= defined?(inner_only).inspect %></b>
+</div>

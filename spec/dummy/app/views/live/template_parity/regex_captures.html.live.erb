@@ -1,0 +1,6 @@
+<div>
+  <% if /(?<word>\w+)-(?<num>\d+)/ =~ "#{name}-#{n}" %><% found = true %><% end %>
+  <b id="word"><%= word %></b><b id="num"><%= num %></b><b id="found"><%= found %></b>
+  <% /(?<only>z+)/ =~ name %>
+  <b id="only"><%= only.inspect %></b>
+</div>

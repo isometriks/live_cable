@@ -1,0 +1,8 @@
+<div>
+  <% y = "outer-#{n}" %>
+  <% [name].each do |x; y| %><% y = x %><i><%= y %></i><% end %>
+  <b id="y"><%= y %></b>
+  <% [n].each { |label; css| css = label } %>
+  <b id="css"><%= css %></b>
+  <b id="label"><%= label %></b>
+</div>

@@ -1,0 +1,11 @@
+<div>
+  <% if flag %>A<% else; e = "e#{n}" %>B<% end; tail = "t#{n}" %>
+  <b id="e"><%= e.inspect %></b><b id="tail"><%= tail %></b>
+  <% if n > 5 %>big<% elsif (m = n * 2) > 2 %>mid<% end %>
+  <b id="m"><%= m.inspect %></b>
+  <% case n %><% in Integer => got then %><% kind = 'int' %><% end %>
+  <b id="got"><%= got %>/<%= kind %></b>
+  <% items.each do |i| %><%= i %><% end.tap { |arr| ecount = arr.size } %>
+  <% pre = 'p'; items.each do |i| %><%= pre %><%= i %><% end %>
+  <b id="pre"><%= pre %></b>
+</div>

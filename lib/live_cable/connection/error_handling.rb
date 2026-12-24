@@ -15,8 +15,9 @@ module LiveCable
       #
       # @param component [LiveCable::Component]
       # @param error [Exception]
+      # @param dispatch [LiveCable::Dispatch, nil] the message that raised it
       # @return [Boolean] true when a handler took the error
-      def rescue_error(component, error)
+      def rescue_error(component, error, dispatch: nil)
         unless error.is_a?(LiveCable::Refused)
           begin
             return true if component.rescue_with_handler(error)
@@ -25,7 +26,7 @@ module LiveCable
           end
         end
 
-        handle_error(component, error)
+        handle_error(component, error, dispatch:)
         false
       end
 
@@ -41,13 +42,17 @@ module LiveCable
       # @param channel [#broadcast, nil] the channel to deliver the _error
       #   through; needed when the component failed before it connected to
       #   one, or when there is no component at all
-      def handle_error(component, error, channel: nil)
+      # @param dispatch [LiveCable::Dispatch, nil] the message that raised it
+      # @return [void]
+      def handle_error(component, error, channel: nil, dispatch: nil)
         synchronize do
           take_reply(component)
           containers[component.live_id].reset_changeset if component && containers.key?(component.live_id)
           component&.discard_stream_ops
           refusal = error.is_a?(LiveCable::Refused)
-          Rails.error.report(error) unless refusal || error.is_a?(LiveCable::OutdatedClient)
+          unless refusal || error.is_a?(LiveCable::OutdatedClient)
+            LiveCable.report_error(error, component:, dispatch:)
+          end
 
           data = { _error: error_html(component, error) }
           data.merge!(_refused: true, _reason: error.reason) if refusal

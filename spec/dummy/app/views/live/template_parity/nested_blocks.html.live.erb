@@ -1,0 +1,15 @@
+<div>
+  <% total = 0 %>
+  <% inner = 'none' %>
+  <% items.each do |i| %>
+    <% [1, n].each do |m| %>
+      <% total += m %>
+      <% inner = "#{i}#{m}" %>
+    <% end %>
+  <% end %>
+  <b id="total"><%= total %></b>
+  <b id="inner"><%= inner %></b>
+  <% words = [] %>
+  <% items.each_slice(1) { |sl| sl.each { |w| words << "#{w}#{n}" } } %>
+  <b id="words"><%= words.join(',') %></b>
+</div>
