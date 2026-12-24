@@ -395,6 +395,31 @@ only if **every** component class that shares that name declares it `writable: t
 without `writable:` (or with `shared`), client writes are refused for all of them - otherwise a client could
 subscribe the writable component just to set a value another component trusts.
 
+### Reacting to a Client's Write
+
+`after_reactive` runs a method, or a block, once a `live-reactive` field has written its variable:
+
+```ruby
+reactive :query, -> { '' }, writable: true
+reactive :page, -> { 1 }
+
+after_reactive :back_to_first_page, only: :query
+
+private
+
+def back_to_first_page
+  self.page = 1
+end
+```
+
+`only:` takes one variable or an Array of them; without it, the callback runs for every write. `if:` and `unless:` work as in any callback, and `current_dispatch.name` says which variable was written.
+
+A callback can change anything on the component, and it all goes out in the render that answers the write. It runs only for a write from the client. Assigning a variable in Ruby, in the callback itself or anywhere else, doesn't run it, so it can't set itself off.
+
+To check a write before it happens, use [`before_dispatch`](/guide/architecture#authorizing-every-message). A write it halts runs no `after_reactive`.
+
+As with `before_action`, naming the same method again replaces its earlier `after_reactive`, in a subclass too. List every variable at once: `only: %i[query sort]`.
+
 ## Shared Variables
 
 Shared variables allow multiple components on the same connection to access the same state.

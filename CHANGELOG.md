@@ -49,7 +49,8 @@ that up from its parent's renders. (gem)
 A component class that lists no `actions` now inherits its parent class's, as
 it does reactive variables. Its clients can call them, so if a subclass left
 the list out to allow nothing, give it an empty one: a bare `actions`. A
-subclass with a list of its own still allows only that list. (gem)
+subclass can also make one of them private. One with a list of its own still
+allows only that list. (gem)
 
 A `live-form` now sends the name and value of the button that submitted it, as
 an ordinary form does, so an action whose form uses `f.submit` also gets
@@ -100,6 +101,9 @@ an ordinary form does, so an action whose form uses `f.submit` also gets
   adds it, as when Edit replaces a title with a field. (npm)
 - **`live-visible="load_more"`** calls an action when its element scrolls into
   view, for lists that load more as they are scrolled. (npm)
+- **`after_reactive :search, only: :query`** runs a method after a
+  `live-reactive` field writes a variable. What it changes goes out in the
+  same render, and it never runs for the component's own writes. (gem)
 - **`submit_form(:save, title: 'Milk')`** in tests fills in and submits the
   form the component rendered, and raises when a field, option or button
   isn't there. (gem)

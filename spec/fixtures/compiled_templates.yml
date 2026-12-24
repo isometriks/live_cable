@@ -57,6 +57,7 @@ structured:
   live/failing_disconnect.html.live.erb: f7c71b76cc7a25eda41c0deff63ee7a53f253fe7a351f011282a50ba5ff2cd83
   live/failing_initial.html.live.erb: 71498cf6af792745fe894bba25226e2c0cc00c00fe66db24cda660f4e6eace70
   live/failing_initial_parent.html.live.erb: '0965ef87805bff3eda30ac1ae78245f6609f511271b1a5eeacc52735cc671610'
+  live/filter_bar.html.live.erb: 7be79edfe7aef9a971e3561ca6589d13d72c7435f298f6f23328bacc959b673a
   live/flash.html.live.erb: 022a109dde0ea97a8712168ddf1af0e6ba9133131541f3c1e67fb8b513ae9abf
   live/flash_host.html.live.erb: c71767aa099291184ba73c1e5aba64caacc8a66ad5493fc48ad53a381eb9fe25
   live/focus_test.html.live.erb: e997178d3d2ef282a4e34f74f6c49e1e28a7c3eee097f96ad32ba46c4b9adca0
@@ -217,6 +218,8 @@ structured:
   live/reused_locals.html.live.erb: 0e084828a94ebb6e784187bd5610e535d147109c7f2c8b14c4a6869fef571296
   live/revocable.html.live.erb: 4f58c00c8d5008800ed91d0041dc28c931e7c46f647c055a492962f5ccc32d65
   live/room.html.live.erb: cb52379533cd5ca1a5d9f32fbc168d439f1abbe3ff99506f65dcdce4649b5ec8
+  live/root_form.html.live.erb: 90644f6b68c1d0024e2e48ca71f8716481982628cb1d84fb73e2af73e087b66f
+  live/root_form_host.html.live.erb: b8c08ac437ab0be8e1675ae1fd80eb5222511f72ea09bc11d8a24df49a30d0c4
   live/row_forms.html.live.erb: 5713f801e235b29864f16cc6564dfed04a58b263f8afe498bd9eaca93597bdd7
   live/row_mover.html.live.erb: 14f66e50ed926d4f798e0ba19b97ad7c845a2c1c497ae02e49599fcd3f83b10f
   live/same_name_defs.html.live.erb: b33f2b03713b82390571a128b87d52c16c4735de1e99ca1c2efa7097b89e04d7
@@ -389,6 +392,7 @@ plain:
   live/failing_disconnect.html.live.erb: f7c71b76cc7a25eda41c0deff63ee7a53f253fe7a351f011282a50ba5ff2cd83
   live/failing_initial.html.live.erb: 71498cf6af792745fe894bba25226e2c0cc00c00fe66db24cda660f4e6eace70
   live/failing_initial_parent.html.live.erb: d86ad3d42150e7227cedc66ee8140946418c85c1c70e54e16da757b9156082cf
+  live/filter_bar.html.live.erb: 7be79edfe7aef9a971e3561ca6589d13d72c7435f298f6f23328bacc959b673a
   live/flash.html.live.erb: 022a109dde0ea97a8712168ddf1af0e6ba9133131541f3c1e67fb8b513ae9abf
   live/flash_host.html.live.erb: 4685fac33970ee2deebc9d659fc21173d879623cf8adede949a6fc8f62d85670
   live/focus_test.html.live.erb: fee934b6d422523075a930ba52002817d004cbeaaadfac1ca1140c334c211fe9
@@ -549,6 +553,8 @@ plain:
   live/reused_locals.html.live.erb: 840f1c7f768b93fafdb2dd80734ab0b69c575369d94257e4aaa9fd95e718c31e
   live/revocable.html.live.erb: 4f58c00c8d5008800ed91d0041dc28c931e7c46f647c055a492962f5ccc32d65
   live/room.html.live.erb: 510714f78c58c7286f3781dcebfe62bf8d8c2c9c3080a6b835832dfbcfa3014d
+  live/root_form.html.live.erb: 277ce6c6a87ca09d6691b399d0072a22f6f5faaa8306bf05c02e559170b5aad8
+  live/root_form_host.html.live.erb: b8c08ac437ab0be8e1675ae1fd80eb5222511f72ea09bc11d8a24df49a30d0c4
   live/row_forms.html.live.erb: 98c301e22ee5d327f3f0b663886a5f7c3e9be6864b6db5242a4943c599b58e47
   live/row_mover.html.live.erb: f27b380bcd8e675ef8ddf5abed0f3da469dcdca0634ab94aca96cef9411c2310
   live/same_name_defs.html.live.erb: b33f2b03713b82390571a128b87d52c16c4735de1e99ca1c2efa7097b89e04d7

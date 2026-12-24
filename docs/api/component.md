@@ -140,7 +140,7 @@ A method with a required, optional or named splat positional argument is called 
 actions :increment, :decrement, :reset
 ```
 
-A subclass without an `actions` list of its own inherits its parent's; one with a list allows only what it lists. `allowed_actions` returns the list, so `actions(*superclass.allowed_actions, :purge)` adds to it.
+A subclass without an `actions` list of its own inherits its parent's, except those it makes private; one with a list allows only what it lists. `allowed_actions` returns the list, so `actions(*superclass.allowed_actions, :purge)` adds to it.
 
 ### `compound`
 
@@ -209,6 +209,14 @@ before_dispatch :authorize!
 Run before every action and `live-reactive` write sent by the client, and
 nothing else. `throw :abort` skips the message. See
 [Authorizing Every Message](/guide/architecture#authorizing-every-message).
+
+```ruby
+after_reactive :back_to_first_page, only: :query
+```
+
+Run after a `live-reactive` write sent by the client, for the variables in
+`only:` or for all. See
+[Reacting to a Client's Write](/guide/reactive-variables#reacting-to-a-client-s-write).
 
 ## Instance Methods
 

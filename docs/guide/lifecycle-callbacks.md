@@ -19,6 +19,7 @@ For each lifecycle event, you can define callbacks using standard ActiveModel ca
 - `before_disconnect`, `after_disconnect`, `around_disconnect`
 - `before_render`, `after_render`, `around_render`
 - `before_dispatch` (only `before`; `throw :abort` skips the message)
+- `after_reactive` (only `after`; runs for a client's [`live-reactive` write](/guide/reactive-variables#reacting-to-a-client-s-write))
 
 ## Example Usage
 
@@ -101,7 +102,7 @@ To keep the component on the page and refuse only what it's asked to do, use `be
 When state changes (action calls, reactive variable mutations):
 
 1. For a message from the client, `before_dispatch` callbacks run; if one throws `:abort`, the action or write is skipped
-2. State changes occur
+2. State changes occur; for a `live-reactive` write, `after_reactive` callbacks then run
 3. `before_render` callbacks run; if one throws `:abort`, nothing is sent and the page keeps the last render, and
    the next render that isn't halted sends everything that changed in the meantime
 4. Component is rendered and broadcast
